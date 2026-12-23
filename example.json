@@ -1,0 +1,9 @@
+{
+  "name": "My Game",
+  "achievements": [
+    { "name": "First Steps", "description": "Finish the tutorial", "icon": "icons/first.png" },
+    { "name": "Collector", "description": "Find all 50 coins", "icon": "https://example.com/coin.png" },
+    { "name": "The End", "description": "Finish the story" },
+    "Just a name works too"
+  ]
+}

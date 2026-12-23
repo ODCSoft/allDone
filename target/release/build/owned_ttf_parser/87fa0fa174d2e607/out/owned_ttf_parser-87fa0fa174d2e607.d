@@ -1,0 +1,10 @@
+C:\Users\odisee\Documents\TheOdisee\target\release\build\owned_ttf_parser/87fa0fa174d2e607\out\owned_ttf_parser-87fa0fa174d2e607.d: C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\lib.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\convert.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\owned.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\preparse.rs
+
+C:\Users\odisee\Documents\TheOdisee\target\release\build\owned_ttf_parser/87fa0fa174d2e607\out\libowned_ttf_parser-87fa0fa174d2e607.rlib: C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\lib.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\convert.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\owned.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\preparse.rs
+
+C:\Users\odisee\Documents\TheOdisee\target\release\build\owned_ttf_parser/87fa0fa174d2e607\out\libowned_ttf_parser-87fa0fa174d2e607.rmeta: C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\lib.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\convert.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\owned.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\preparse.rs
+
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\lib.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\convert.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\owned.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\owned_ttf_parser-0.25.3\src\preparse.rs:

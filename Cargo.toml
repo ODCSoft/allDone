@@ -1,0 +1,22 @@
+[package]
+name = "allDone"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+eframe = "=0.27.2"
+egui_extras = { version = "=0.27.2", features = ["file", "image"] }
+image = { version = "0.24", default-features = false, features = ["jpeg", "png"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+ureq = { version = "2", features = ["json"] }
+md5 = "0.7"
+rfd = "0.14"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+codegen-units = 1
+
+[build-dependencies]
+winresource = "0.1"

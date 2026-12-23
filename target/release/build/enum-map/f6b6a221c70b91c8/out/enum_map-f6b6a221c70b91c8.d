@@ -1,0 +1,11 @@
+C:\Users\odisee\Documents\TheOdisee\target\release\build\enum-map/f6b6a221c70b91c8\out\enum_map-f6b6a221c70b91c8.d: C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\lib.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\enum_map_impls.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\internal.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\iter.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\serde.rs
+
+C:\Users\odisee\Documents\TheOdisee\target\release\build\enum-map/f6b6a221c70b91c8\out\libenum_map-f6b6a221c70b91c8.rlib: C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\lib.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\enum_map_impls.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\internal.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\iter.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\serde.rs
+
+C:\Users\odisee\Documents\TheOdisee\target\release\build\enum-map/f6b6a221c70b91c8\out\libenum_map-f6b6a221c70b91c8.rmeta: C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\lib.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\enum_map_impls.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\internal.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\iter.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\serde.rs
+
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\lib.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\enum_map_impls.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\internal.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\iter.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\enum-map-2.7.3\src\serde.rs:
