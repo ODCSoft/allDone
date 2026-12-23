@@ -1,2 +1,2 @@
 # allDone
-allDone aims to offer completionnist a local hub to all their achievements. It's your journey, no matther how you want it!
+allDone is a local achievement hub built for completionists. Track, manage, and celebrate every achievement across your gaming journey
