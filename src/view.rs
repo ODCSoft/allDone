@@ -460,7 +460,7 @@ pub fn banner(art: Option<&image::RgbaImage>, size: egui::Vec2, t: f32, shine: b
             let mut out = base;
             if shine && fade > 0.0 {
                 // the end of the loop fades into its own start, so there is no jump
-                let snap = |a: f32| (a / fx::PIXEL).floor() * fx::PIXEL + fx::PIXEL / 2.0;
+                let snap = |a: f32| (a / BANNER_PIXEL).floor() * BANNER_PIXEL + BANNER_PIXEL / 2.0;
                 let at = vec2(snap(u * r.width()), snap(v * r.height())) / 70.0;
                 let (now_, before) = (fx::shade(at, t, true).0, fx::shade(at, t - LOOP, true).0);
                 let top: [f32; 3] = std::array::from_fn(|n| now_[n] + (before[n] - now_[n]) * t / LOOP);
@@ -479,6 +479,8 @@ pub fn percent(done: usize, total: usize) -> String {
     if done > 0 && p < 10.0 { format!("{p:.1}%") } else { format!("{}%", p as u32) }
 }
 
+/// The banner is large, so its shader blocks are three times the size of the covers' ones.
+const BANNER_PIXEL: f32 = 3.0 * fx::PIXEL;
 const LOOP: f32 = 6.0;
 const FPS: f32 = 15.0;
 
