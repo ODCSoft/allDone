@@ -1,0 +1,14 @@
+C:\Users\odisee\Documents\allDone\target\release\build\serde/f720e3303c1c3fb6\out\serde-f720e3303c1c3fb6.d: C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\lib.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\integer128.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\mod.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\de.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\ser.rs C:\Users\odisee\Documents\allDone\target\release\build\serde/37c924c003d7020b\out/private.rs
+
+C:\Users\odisee\Documents\allDone\target\release\build\serde/f720e3303c1c3fb6\out\libserde-f720e3303c1c3fb6.rlib: C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\lib.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\integer128.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\mod.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\de.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\ser.rs C:\Users\odisee\Documents\allDone\target\release\build\serde/37c924c003d7020b\out/private.rs
+
+C:\Users\odisee\Documents\allDone\target\release\build\serde/f720e3303c1c3fb6\out\libserde-f720e3303c1c3fb6.rmeta: C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\lib.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\integer128.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\mod.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\de.rs C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\ser.rs C:\Users\odisee\Documents\allDone\target\release\build\serde/37c924c003d7020b\out/private.rs
+
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\lib.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\integer128.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\mod.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\de.rs:
+C:\Users\odisee\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\ser.rs:
+C:\Users\odisee\Documents\allDone\target\release\build\serde/37c924c003d7020b\out/private.rs:
+
+# env-dep:OUT_DIR=C:\\Users\\odisee\\Documents\\allDone\\target\\release\\build\\serde/37c924c003d7020b\\out

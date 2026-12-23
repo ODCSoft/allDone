@@ -8,6 +8,7 @@ pub fn open_guide(ui: &egui::Ui, id: &str, name: &str) {
     open(ui, if id.parse::<u64>().is_ok() { format!("https://steamcommunity.com/app/{id}/guides/?searchText=achievement") }
         else { format!("https://duckduckgo.com/?q={}", enc(&format!("{name} achievement guide"))) });
 }
+pub fn open_true(ui: &egui::Ui, name: &str) { open(ui, format!("https://www.trueachievements.com/searchresults.aspx?search={}", enc(name))); }
 /// (year, month) of a Unix time, in UTC.
 fn month(ts: f64) -> (i64, i64) {
     let z = (ts / 86400.0) as i64 + 719468;
@@ -18,65 +19,64 @@ fn month(ts: f64) -> (i64, i64) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (yoe + z.div_euclid(146097) * 400 + i64::from(m <= 2), m)
 }
-fn bar(ui: &mut egui::Ui, label: egui::text::LayoutJob, part: usize, whole: usize, text: String) {
-    ui.add(egui::Label::new(label).truncate(true));
-    ui.add(egui::ProgressBar::new(part as f32 / whole.max(1) as f32).text(text).fill(Color32::from_rgb(79, 107, 255)));
+fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+    ui.add_space(12.0);
+    view::panel().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(title).size(17.0).strong());
+        ui.add_space(6.0);
+        body(ui);
+    });
+}
+/// Thumbnail, title, pill and a thin bar.
+fn line(ui: &mut egui::Ui, art: &str, size: egui::Vec2, title: egui::text::LayoutJob, d: usize, t: usize, text: String) {
+    ui.horizontal(|ui| {
+        // cropped to fill the box, never stretched
+        let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+        view::fill_cover(ui, art, r);
+        ui.vertical(|ui| {
+            ui.add(egui::Label::new(title).truncate(true));
+            ui.horizontal(|ui| {
+                let ink = if d == t && t > 0 { Color32::WHITE } else { Color32::BLACK };
+                egui::Frame::none().fill(fx::tone(d, t)).rounding(8.0).inner_margin(egui::Margin::symmetric(8.0, 2.0))
+                    .show(ui, |ui| ui.label(RichText::new(text).color(ink).strong()));
+                ui.add(egui::ProgressBar::new(d as f32 / t.max(1) as f32).desired_height(8.0).fill(fx::tone(d, t)));
+            });
+        });
+    });
 }
 impl App {
     pub fn stats_page(&mut self, ui: &mut egui::Ui) {
-        let blue = Color32::from_rgb(91, 140, 255);
         let mine = self.mine();
         let counts: Vec<(String, usize, usize)> = mine.iter().map(|i| { let (d, t) = self.count(std::slice::from_ref(i)); (i.clone(), d, t) }).collect();
         let (done, total) = self.count(&mine);
         let complete = counts.iter().filter(|c| c.2 > 0 && c.1 == c.2).count();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let slot = ui.painter().add(egui::Shape::Noop);
-            let banner = egui::Frame::none().inner_margin(14.0).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(120.0, 120.0), Sense::hover());
-                    let share = done as f32 / total.max(1) as f32;
-                    let arc = |to: f32| (0..=(to * 90.0) as usize).map(|i| r.center() + 52.0 * egui::Vec2::angled(i as f32 / 90.0 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2)).collect::<Vec<_>>();
-                    ui.painter().add(egui::Shape::line(arc(1.0), egui::Stroke::new(9.0, Color32::from_gray(40))));
-                    ui.painter().add(egui::Shape::line(arc(share), egui::Stroke::new(9.0, blue)));
-                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, format!("{:.0}%", share * 100.0), egui::FontId::proportional(24.0), Color32::WHITE);
-                    ui.add_space(16.0);
-                    ui.vertical(|ui| {
-                        ui.add_space(18.0);
-                        ui.label(RichText::new(self.who()).font(egui::FontId::new(32.0, egui::FontFamily::Name("brand".into()))).color(Color32::WHITE));
-                        ui.label(RichText::new("Achievement hunter").weak());
-                        ui.horizontal(|ui| for (value, label) in [(mine.len(), "games"), (complete, "completed"), (done, "unlocked"), (total - done, "to go")] {
-                            ui.label(RichText::new(value.to_string()).size(20.0).strong());
-                            ui.label(RichText::new(label).weak());
-                            ui.add_space(14.0);
-                        });
-                    });
-                });
-            });
-            let area = banner.response.rect;
-            let mut layers = vec![egui::Shape::rect_filled(area, 0.0, Color32::from_rgb(21, 23, 29))];
-            let art = self.grinding().and_then(|id| view::banner_art(ui.ctx(), &id, area));
-            let picture = art.as_ref().map_or(egui::Rect::from_min_max(egui::pos2(area.center().x, area.top()), area.max), |a| a.1);
-            layers.extend(art.map(|a| a.0));
-            if self.opt("shine") {
-                layers.push(fx::iridescent(area, ui.input(|i| i.time) as f32));
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+            let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 220.0), Sense::hover());
+            let current = self.grinding();
+            self.play_banner(ui, area);
+            let p = ui.painter();
+            let centre = area.left_center() + vec2(100.0, 0.0);
+            let share = done as f32 / total.max(1) as f32;
+            let arc = |to: f32| (0..=(to * 90.0) as usize).map(|i| centre + 66.0 * egui::Vec2::angled(i as f32 / 90.0 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2)).collect::<Vec<_>>();
+            p.add(egui::Shape::line(arc(1.0), egui::Stroke::new(12.0, Color32::from_gray(50))));
+            p.add(egui::Shape::line(arc(share), egui::Stroke::new(12.0, fx::BLUE)));
+            let text = |at, anchor, t: String, size| { p.text(at, anchor, t, egui::FontId::proportional(size), Color32::WHITE); };
+            text(centre, egui::Align2::CENTER_CENTER, format!("{:.0}%", share * 100.0), 30.0);
+            p.text(area.left_top() + vec2(200.0, 40.0), egui::Align2::LEFT_TOP, self.who(), egui::FontId::new(48.0, egui::FontFamily::Name("brand".into())), Color32::WHITE);
+            for (i, (value, label)) in [(mine.len(), "games"), (complete, "completed"), (done, "unlocked"), (total - done, "to go")].into_iter().enumerate() {
+                let at = area.left_bottom() + vec2(200.0 + 105.0 * i as f32, -55.0);
+                text(at, egui::Align2::LEFT_CENTER, value.to_string(), 22.0);
+                text(at + vec2(0.0, 22.0), egui::Align2::LEFT_CENTER, label.to_string(), 13.0);
             }
-            // the fade sits above the shader so the text stays readable
-            layers.push(view::fade_from_left(area, picture));
-            ui.painter().set(slot, egui::Shape::Vec(layers));
-            ui.add_space(14.0);
-            ui.heading("Currently doing");
-            match self.grinding() {
+            section(ui, "▶  Currently doing", |ui| match current.clone() {
                 Some(id) => {
                     let (d, t) = self.count(std::slice::from_ref(&id));
-                    bar(ui, self.title(&id, "", 16.0), d, t, format!("{d}/{t}"));
-                    if ui.button("Open currentGame").clicked() { self.being = true; self.stats = false; }
+                    line(ui, &id, vec2(180.0, 110.0), self.title(&id, "", 18.0), d, t, format!("{d}/{t}"));
+                    if ui.button("Open current game").clicked() { self.being = true; self.stats = false; }
                 }
                 None => { ui.label("No currentGame chosen."); }
-            }
-            ui.add_space(14.0);
-            ui.heading("Unlocked per month (last 12)");
+            });
             let (y, m) = month(now());
             let mut per = [0usize; 12];
             for id in &mine {
@@ -86,29 +86,34 @@ impl App {
                     if (0..12).contains(&ago) { per[11 - ago as usize] += 1; }
                 }
             }
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 160.0), Sense::hover());
-            let (w, top) = (r.width() / 12.0, per.iter().copied().max().unwrap_or(0).max(1) as f32);
-            for (i, n) in per.iter().enumerate() {
-                let x = r.left() + w * i as f32;
-                let h = *n as f32 / top * 115.0;
-                let column = egui::Rect::from_min_max(egui::pos2(x + 6.0, r.bottom() - 20.0 - h), egui::pos2(x + w - 6.0, r.bottom() - 20.0));
-                ui.painter().rect_filled(column, 3.0, blue);
-                let font = egui::FontId::proportional(11.0);
-                let name = ((m - 12 + i as i64).rem_euclid(12) + 1).to_string();
-                ui.painter().text(egui::pos2(x + w / 2.0, r.bottom()), egui::Align2::CENTER_BOTTOM, name, font.clone(), Color32::GRAY);
-                ui.painter().text(egui::pos2(x + w / 2.0, column.top() - 2.0), egui::Align2::CENTER_BOTTOM, n.to_string(), font, Color32::WHITE);
-            }
-            ui.add_space(14.0);
-            ui.heading("Closest to 100%");
-            let mut close: Vec<_> = counts.iter().filter(|c| c.1 < c.2).collect();
-            close.sort_by(|a, b| (b.1 * a.2).cmp(&(a.1 * b.2)));
-            for (id, d, t) in close.into_iter().take(5) { bar(ui, self.title(id, "", 14.0), *d, *t, format!("{}%  ({} left)", 100 * d / t, t - d)); }
-            ui.add_space(14.0);
-            ui.heading("Franchises");
-            for f in self.folders() {
-                let (d, t) = self.count(&self.members(&f));
-                bar(ui, fx::title_job("", &f, "", Some(&f), self.hue(Some(&f)), 14.0), d, t, format!("{}%", 100 * d / t.max(1)));
-            }
+            section(ui, "Unlocked per month (last 12)", |ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 150.0), Sense::hover());
+                let (w, top) = (r.width() / 12.0, per.iter().copied().max().unwrap_or(0).max(1) as f32);
+                let base = r.bottom() - 22.0;
+                ui.painter().hline(r.x_range(), base, egui::Stroke::new(1.0, Color32::from_gray(60)));
+                for (i, n) in per.iter().enumerate() {
+                    let x = r.left() + w * (i as f32 + 0.5);
+                    let column = egui::Rect::from_min_max(egui::pos2(x - 24.0f32.min(w * 0.35), base - *n as f32 / top * 100.0), egui::pos2(x + 24.0f32.min(w * 0.35), base));
+                    ui.painter().rect_filled(column, 3.0, fx::BLUE);
+                    let font = egui::FontId::proportional(13.0);
+                    ui.painter().text(egui::pos2(x, r.bottom()), egui::Align2::CENTER_BOTTOM, ((m - 12 + i as i64).rem_euclid(12) + 1).to_string(), font.clone(), Color32::GRAY);
+                    ui.painter().text(egui::pos2(x, column.top() - 2.0), egui::Align2::CENTER_BOTTOM, n.to_string(), font, Color32::WHITE);
+                }
+            });
+            section(ui, "◎  Closest to 100%", |ui| {
+                let mut close: Vec<_> = counts.iter().filter(|c| c.1 < c.2).collect();
+                close.sort_by(|a, b| (b.1 * a.2).cmp(&(a.1 * b.2)));
+                for (id, d, t) in close.into_iter().take(5) {
+                    line(ui, id, vec2(46.0, 34.0), self.title(id, "", 14.0), *d, *t, format!("{}%  ({} left)", 100 * d / t, t - d));
+                }
+            });
+            section(ui, "Franchises", |ui| for f in self.folders() {
+                let ids = self.members(&f);
+                let (d, t) = self.count(&ids);
+                let art = s(&self.prof()["folder_art"][&f]);
+                let art = if art.is_empty() { ids.first().cloned().unwrap_or_default() } else { art };
+                line(ui, &art, vec2(46.0, 34.0), fx::title_job("", &f, "", Some(&f), self.hue(Some(&f)), 14.0), d, t, view::percent(d, t));
+            });
         });
     }
 }

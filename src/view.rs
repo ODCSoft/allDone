@@ -71,7 +71,7 @@ fn placeholder(ui: &mut egui::Ui, has: bool) {
     p.line_segment([at(-7.0, 11.0), at(7.0, 11.0)], s);
 }
 /// Draws the cover cropped to fill the whole case.
-fn fill_cover(ui: &egui::Ui, id: &str, r: Rect) -> bool {
+pub fn fill_cover(ui: &egui::Ui, id: &str, r: Rect) -> bool {
     let file = cover_file(id);
     if !file.exists() { return false; }
     let uri = format!("file://{}", file.display());
@@ -149,22 +149,28 @@ impl App {
             for x in &mut job.sections { x.format.color = x.format.color.gamma_multiply(show); }
             let galley = ui.painter().layout_job(job);
             ui.painter().galley(pos2(r.left() + 8.0, r.bottom() - 30.0 - galley.size().y), galley, Color32::WHITE);
-            let info = if folder { format!("{} games · {}%", ids.len(), 100 * d / t.max(1)) } else { format!("{d}/{t} · {}%", 100 * d / t.max(1)) };
+            let info = if folder { format!("{} complete", percent(d, t)) } else { format!("{d}/{t} · {}%", 100 * d / t.max(1)) };
             ui.painter().text(pos2(r.left() + 8.0, r.bottom() - 14.0), Align2::LEFT_BOTTOM, info, FontId::proportional(12.0), Color32::from_white_alpha((200.0 * show) as u8));
-            ui.painter().rect_filled(Rect::from_min_size(pos2(r.left() + 8.0, r.bottom() - 9.0), vec2((r.width() - 16.0) * d as f32 / t.max(1) as f32, 3.0)), 2.0, BLUE.gamma_multiply(show));
+            ui.painter().rect_filled(Rect::from_min_size(pos2(r.left() + 8.0, r.bottom() - 9.0), vec2((r.width() - 16.0) * d as f32 / t.max(1) as f32, 3.0)), 2.0, fx::tone(d, t).gamma_multiply(show));
         }
         if t > 0 && d == t {
             let time = ui.input(|i| i.time) as f32;
             if self.opt("shine") {
-                ui.painter().add(fx::iridescent(r, time));
+                ui.painter().add(fx::iridescent(r, time, false));
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
             }
             if self.opt("glow") {
                 fx::glow(ui.painter(), r, ui.input(|i| i.time) as f32);
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
             }
-        } else if hover > 0.0 {
-            ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, BLUE.gamma_multiply(hover)));
+        } else {
+            // games under way shimmer orange
+            if d > 0 && self.opt("shine") {
+                ui.painter().add(fx::iridescent(r, ui.input(|i| i.time) as f32, true));
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+            }
+            let edge = if d > 0 { 0.6 + 0.4 * hover } else { hover };
+            ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, fx::ORANGE.gamma_multiply(edge)));
         }
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.clicked() {
@@ -216,7 +222,7 @@ impl App {
                 self.cover_art(ui, &id, r, t > 0 && d == t);
                 ui.vertical(|ui| {
                     ui.add(egui::Label::new(self.title(&id, "", 22.0)).wrap(true));
-                    ui.add(egui::ProgressBar::new(d as f32 / t.max(1) as f32).desired_height(6.0).fill(BLUE));
+                    ui.add(egui::ProgressBar::new(d as f32 / t.max(1) as f32).desired_height(6.0).fill(fx::tone(d, t)));
                     ui.label(RichText::new(format!("{d} of {t} · {}%", 100 * d / t.max(1))).weak());
                     ui.horizontal(|ui| {
                         let name = self.name(&id);
@@ -264,6 +270,13 @@ impl App {
             });
         });
         ui.add_space(8.0);
+        if all.is_empty() {
+            ui.label("This game has no Steam achievements.");
+            if ui.add(egui::Button::new(RichText::new("Find them on TrueAchievements").color(Color32::BLACK)).fill(fx::ORANGE)).clicked() {
+                stats::open_true(ui, &self.name(&id));
+            }
+            return;
+        }
         ui.horizontal(|ui| {
             for (i, n) in ["All", "Locked", "Unlocked"].iter().enumerate() {
                 if ui.selectable_label(self.filter == i, *n).clicked() { self.filter = i; }
@@ -373,6 +386,7 @@ impl App {
         let file = cover_file(art);
         ctx.forget_image(&format!("file://{}", file.display()));
         self.excluded.remove(art);
+        self.banner = None;
         let _ = fs::remove_file(file);
     }
     pub fn forget_cover(&mut self, ctx: &egui::Context, id: &str) {
@@ -413,30 +427,96 @@ impl App {
     }
 }
 
-/// The whole cover, as tall as the banner, against its right edge.
-pub fn banner_art(ctx: &egui::Context, id: &str, r: Rect) -> Option<(Shape, Rect)> {
-    let file = cover_file(id);
-    if !file.exists() { return None; }
-    let Ok(egui::load::TexturePoll::Ready { texture }) = ctx.try_load_texture(&format!("file://{}", file.display()), Default::default(), Default::default()) else { return None };
-    let width = (r.height() * texture.size.x / texture.size.y).min(r.width() * 0.6);
-    let area = Rect::from_min_max(pos2(r.right() - width, r.top()), r.right_bottom());
-    let k = (area.width() / area.height()) / (texture.size.x / texture.size.y);
-    let size = if k < 1.0 { vec2(k, 1.0) } else { vec2(1.0, 1.0 / k) };
-    Some((Shape::image(texture.id, area, Rect::from_center_size(pos2(0.5, 0.5), size), Color32::WHITE), area))
+/// Banner: art on the right half, black fade, and the warm shader applied with a real
+/// Difference blend. It is computed per pixel at low resolution because egui has no blend modes.
+pub fn banner(art: Option<&image::RgbaImage>, size: egui::Vec2, t: f32, shine: bool) -> egui::ColorImage {
+    let r = Rect::from_min_size(pos2(0.0, 0.0), size);
+    let w = (r.width() as usize).clamp(200, 1280);
+    let h = ((w as f32 * r.height() / r.width()) as usize).max(20);
+    let mut px = Vec::with_capacity(w * h);
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+            // 0 on the black side, 1 on the far right
+            let k = ((u - 0.42) / 0.45).clamp(0.0, 1.0);
+            let fade = k * k * (3.0 - 2.0 * k);
+            let mut base = [13.0, 14.0, 20.0];
+            if let Some(img) = art.filter(|_| u >= 0.5) {
+                let (iw, ih) = (img.width() as f32, img.height() as f32);
+                let scale = (r.width() * 0.5 / iw).max(r.height() / ih);
+                let sx = (iw / 2.0 + (u - 0.75) * r.width() / scale).clamp(0.0, iw - 1.0);
+                let sy = (ih * 0.35 + (v - 0.5) * r.height() / scale).clamp(0.0, ih - 1.0);
+                // blend the four nearest pixels so enlarged art stays smooth
+                let (x0, y0) = (sx as u32, sy as u32);
+                let (x1, y1) = ((x0 + 1).min(img.width() - 1), (y0 + 1).min(img.height() - 1));
+                let (fx_, fy) = (sx.fract(), sy.fract());
+                for n in 0..3 {
+                    let at = |x, y| img.get_pixel(x, y)[n] as f32;
+                    let top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * fx_;
+                    let low = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * fx_;
+                    base[n] += (top + (low - top) * fy - base[n]) * fade;
+                }
+            }
+            let mut out = base;
+            if shine && fade > 0.0 {
+                // the end of the loop fades into its own start, so there is no jump
+                let snap = |a: f32| (a / fx::PIXEL).floor() * fx::PIXEL + fx::PIXEL / 2.0;
+                let at = vec2(snap(u * r.width()), snap(v * r.height())) / 70.0;
+                let (now_, before) = (fx::shade(at, t, true).0, fx::shade(at, t - LOOP, true).0);
+                let top: [f32; 3] = std::array::from_fn(|n| now_[n] + (before[n] - now_[n]) * t / LOOP);
+                // Difference at the same strength as before
+                for n in 0..3 { out[n] = base[n] + 0.85 * fade * ((base[n] - top[n]).abs() - base[n]); }
+            }
+            px.push(Color32::from_rgb(out[0] as u8, out[1] as u8, out[2] as u8));
+        }
+    }
+    egui::ColorImage { size: [w, h], pixels: px }
 }
-/// Solid black on the left, fading out over the picture.
-pub fn fade_from_left(r: Rect, picture: Rect) -> Shape {
-    let mut m = Mesh::default();
-    let start = (picture.left() - 160.0).max(r.left());
-    let end = picture.left() + picture.width() * 0.7;
-    for (x, alpha) in [(r.left(), 255), (start, 240), (picture.left(), 170), (end, 0)] {
-        m.colored_vertex(pos2(x, r.top()), Color32::from_black_alpha(alpha));
-        m.colored_vertex(pos2(x, r.bottom()), Color32::from_black_alpha(alpha));
+
+/// Share of achievements; small values keep a decimal so progress never reads as zero.
+pub fn percent(done: usize, total: usize) -> String {
+    let p = 100.0 * done as f32 / total.max(1) as f32;
+    if done > 0 && p < 10.0 { format!("{p:.1}%") } else { format!("{}%", p as u32) }
+}
+
+const LOOP: f32 = 6.0;
+const FPS: f32 = 15.0;
+
+/// The banner animation, rendered once in the background and then only played back.
+pub struct Banner { key: (String, u32, bool), rx: mpsc::Receiver<egui::ColorImage>, frames: Vec<egui::TextureHandle> }
+
+impl App {
+    pub fn play_banner(&mut self, ui: &mut egui::Ui, area: Rect) {
+        let shine = self.opt("shine");
+        let id = self.grinding().unwrap_or_default();
+        let key = (id, (area.width() / 100.0).round() as u32, shine);
+        // wait for a window resize to finish before rendering again
+        let stale = self.banner.as_ref().map_or(true, |b| b.key != key && !ui.input(|i| i.pointer.any_down()));
+        if stale {
+            let (tx, rx) = mpsc::channel();
+            let (file, size, ctx) = (cover_file(&key.0), area.size(), ui.ctx().clone());
+            thread::spawn(move || {
+                let art = fs::read(file).ok().and_then(|b| image::load_from_memory(&b).ok()).map(|i| i.into_rgba8());
+                let count = if shine { (LOOP * FPS) as usize } else { 1 };
+                for n in 0..count {
+                    if tx.send(banner(art.as_ref(), size, n as f32 / FPS, shine)).is_err() { break; }
+                    ctx.request_repaint();
+                }
+            });
+            self.banner = Some(Banner { key, rx, frames: vec![] });
+        }
+        let Some(b) = &mut self.banner else { return };
+        // a few uploads per frame keeps scrolling smooth while the loop is being made
+        for img in b.rx.try_iter().take(3) {
+            b.frames.push(ui.ctx().load_texture("banner", img, egui::TextureOptions::NEAREST));
+        }
+        if b.frames.is_empty() {
+            ui.painter().rect_filled(area, 0.0, Color32::from_rgb(13, 14, 20));
+            return;
+        }
+        let ready = b.frames.len() == (LOOP * FPS) as usize;
+        let n = if ready { (ui.input(|i| i.time) * FPS as f64) as usize % b.frames.len() } else { 0 };
+        ui.painter().image(b.frames[n].id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        if shine { ui.ctx().request_repaint_after(std::time::Duration::from_secs_f32(1.0 / FPS)); }
     }
-    for i in 0..3 {
-        let a = i * 2;
-        m.add_triangle(a, a + 1, a + 2);
-        m.add_triangle(a + 1, a + 3, a + 2);
-    }
-    Shape::mesh(m)
 }

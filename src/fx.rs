@@ -1,6 +1,6 @@
 //! Completion glow, iridescent finish and partial franchise colouring.
 use super::*;
-use egui::{epaint::Mesh, text::LayoutJob, FontId, Rect, Shape, Stroke, TextFormat};
+use egui::{epaint::Mesh, text::LayoutJob, FontId, Rect, Shape, TextFormat};
 
 fn noise(x: f32, y: f32) -> f32 {
     let hash = |i: f32, j: f32| ((i * 127.1 + j * 311.7).sin() * 43758.547).rem_euclid(1.0);
@@ -12,54 +12,68 @@ fn noise(x: f32, y: f32) -> f32 {
     top + (low - top) * v
 }
 /// Oil-film finish that drifts by itself: warped noise picks the colour and the shine.
-pub fn iridescent(r: Rect, t: f32) -> Shape {
+pub const ORANGE: Color32 = Color32::from_rgb(255, 170, 20);
+pub const BLUE: Color32 = Color32::from_rgb(91, 140, 255);
+/// Blue means finished, orange means still being completed.
+pub fn tone(done: usize, total: usize) -> Color32 { if total > 0 && done == total { BLUE } else { ORANGE } }
+/// Colour and strength of the finish at one point.
+pub fn shade(p: egui::Vec2, t: f32, warm: bool) -> ([f32; 3], f32) {
+    let stops = if warm { [[255.0, 90.0, 0.0], [255.0, 180.0, 0.0], [255.0, 240.0, 90.0], [255.0, 130.0, 0.0], [255.0, 90.0, 0.0]] }
+        else { [[20.0, 40.0, 200.0], [0.0, 220.0, 255.0], [245.0, 245.0, 250.0], [170.0, 110.0, 255.0], [20.0, 40.0, 200.0]] };
+    let warp = noise(p.x + t * 0.25, p.y - t * 0.18);
+    let flow = noise(p.x * 0.8 + warp * 2.0 - t * 0.2, p.y * 0.8 + warp * 2.0);
+    let k = (flow * 2.0 + (p.x + p.y) * 0.15 + t * 0.08).rem_euclid(1.0) * 4.0;
+    let (i, fr) = ((k as usize).min(3), k.fract());
+    let streak = ((p.x + p.y * 0.6 + warp * 3.0) * 2.2 - t * 1.3).sin().max(0.0).powi(5);
+    (std::array::from_fn(|n| stops[i][n] + (stops[i + 1][n] - stops[i][n]) * fr), 0.08 + 0.22 * flow * flow + 0.3 * streak)
+}
+/// Size of one shader "pixel", in points.
+pub const PIXEL: f32 = 8.0;
+fn block(m: &mut Mesh, r: Rect, colour: Color32) {
+    let n = m.vertices.len() as u32;
+    for p in [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()] { m.colored_vertex(p, colour); }
+    m.add_triangle(n, n + 1, n + 2);
+    m.add_triangle(n, n + 2, n + 3);
+}
+/// Flat squares with hard edges: one colour each, no blending between neighbours.
+pub fn iridescent(r: Rect, t: f32, warm: bool) -> Shape {
     let r = r.shrink(1.0);
-    let cell = 6.0;
-    let (nx, ny) = (((r.width() / cell) as u32).clamp(2, 200), ((r.height() / cell) as u32).clamp(2, 60));
-    // deep blue, cyan, platinum, lavender, and back
-    let stops = [[20.0, 40.0, 200.0], [0.0, 220.0, 255.0], [245.0, 245.0, 250.0], [170.0, 110.0, 255.0], [20.0, 40.0, 200.0]];
     let mut m = Mesh::default();
-    for y in 0..=ny {
-        for x in 0..=nx {
-            let (u, v) = (x as f32 / nx as f32, y as f32 / ny as f32);
-            let at = r.left_top() + vec2(u * r.width(), v * r.height());
-            let p = (at - r.left_top()) / 70.0;
-            let warp = noise(p.x + t * 0.25, p.y - t * 0.18);
-            let flow = noise(p.x * 0.8 + warp * 2.0 - t * 0.2, p.y * 0.8 + warp * 2.0);
-            let k = (flow * 2.0 + (p.x + p.y) * 0.15 + t * 0.08).rem_euclid(1.0) * 4.0;
-            let (i, fr) = ((k as usize).min(3), k.fract());
-            let c = |n: usize| (stops[i][n] + (stops[i + 1][n] - stops[i][n]) * fr) as u8;
-            let streak = ((p.x + p.y * 0.6 + warp * 3.0) * 2.2 - t * 1.3).sin().max(0.0).powi(5);
-            m.colored_vertex(at, Color32::from_rgb(c(0), c(1), c(2)).gamma_multiply(0.08 + 0.22 * flow * flow + 0.3 * streak));
-        }
-    }
-    for y in 0..ny {
-        for x in 0..nx {
-            let a = y * (nx + 1) + x;
-            m.add_triangle(a, a + 1, a + nx + 1);
-            m.add_triangle(a + 1, a + nx + 2, a + nx + 1);
+    for y in 0..(r.height() / PIXEL).ceil() as u32 {
+        for x in 0..(r.width() / PIXEL).ceil() as u32 {
+            let min = r.left_top() + vec2(x as f32, y as f32) * PIXEL;
+            let cell = Rect::from_min_size(min, vec2(PIXEL, PIXEL)).intersect(r);
+            let (rgb, alpha) = shade((cell.center() - r.left_top()) / 70.0, t, warm);
+            block(&mut m, cell, Color32::from_rgb(rgb[0] as u8, rgb[1] as u8, rgb[2] as u8).gamma_multiply(alpha));
         }
     }
     Shape::mesh(m)
 }
+/// Pixel glow: three rings of squares, with a bright run travelling around them.
 pub fn glow(p: &egui::Painter, r: Rect, t: f32) {
+    let size = 5.0;
     let pulse = 0.65 + 0.35 * (t * 2.2).sin();
-    for i in 0..8 {
-        let fade = (1.0 - i as f32 / 8.0).powi(2);
-        let c = Color32::from_rgb(60, 140, 255).gamma_multiply(fade * pulse);
-        p.rect_stroke(r.expand(i as f32), 6.0 + i as f32, Stroke::new(1.5, c));
+    let mut m = Mesh::default();
+    for ring in 0..3 {
+        let o = r.expand(size * (ring as f32 + 1.0));
+        let (nx, ny) = ((o.width() / size).round() as i32, (o.height() / size).round() as i32);
+        let (sx, sy) = (o.width() / nx as f32, o.height() / ny as f32);
+        let count = 2 * (nx + ny) - 4;
+        let head = (t * 0.35).rem_euclid(1.0) * count as f32;
+        for i in 0..count {
+            // walk the border clockwise from the top-left square
+            let (x, y) = if i < nx { (i, 0) }
+                else if i < nx + ny - 1 { (nx - 1, i - nx + 1) }
+                else if i < 2 * nx + ny - 2 { (2 * nx + ny - 3 - i, ny - 1) }
+                else { (0, count - i) };
+            let spark = (1.0 - (head - i as f32).rem_euclid(count as f32) / 14.0).max(0.0);
+            let strength = [0.9, 0.45, 0.18][ring] * pulse;
+            let base = Color32::from_rgb(60, 140, 255).gamma_multiply(strength);
+            let colour = if spark > 0.0 && ring == 0 { Color32::from_rgb(190, 225, 255).gamma_multiply(0.4 + 0.6 * spark) } else { base };
+            block(&mut m, Rect::from_min_size(o.left_top() + vec2(x as f32 * sx, y as f32 * sy), vec2(sx, sy)), colour);
+        }
     }
-    // a bright spark travelling around the border
-    let (w, h) = (r.width(), r.height());
-    let start = (t * 260.0).rem_euclid(2.0 * (w + h));
-    for i in 0..30 {
-        let d = (start - i as f32 * 4.0).rem_euclid(2.0 * (w + h));
-        let at = if d < w { r.left_top() + vec2(d, 0.0) }
-            else if d < w + h { r.right_top() + vec2(0.0, d - w) }
-            else if d < 2.0 * w + h { r.right_bottom() - vec2(d - w - h, 0.0) }
-            else { r.left_bottom() - vec2(0.0, d - 2.0 * w - h) };
-        p.circle_filled(at, 2.5 - i as f32 * 0.07, Color32::from_rgb(170, 215, 255).gamma_multiply(1.0 - i as f32 / 30.0));
-    }
+    p.add(Shape::mesh(m));
 }
 fn plain(w: &str) -> String { w.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase() }
 /// Which words of a title belong to the franchise name (or its acronym, e.g. GTA).

@@ -42,11 +42,12 @@ fn search(term: &str) -> Vec<(String, String)> {
         Some((id, name.replace("&amp;", "&").replace("&#39;", "'").replace("&quot;", "\"")))
     }).collect()
 }
-fn fetch(id: &str) -> Option<Vec<Value>> {
+fn fetch(id: &str, step: &dyn Fn(f32)) -> Option<Vec<Value>> {
     let r: Value = ureq::get("https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/")
         .query("appid", id).query("language", "english").call().ok()?.into_json().ok()?;
     let items = r["response"]["achievements"].as_array().cloned().unwrap_or_default();
-    Some(items.iter().map(|a| {
+    Some(items.iter().enumerate().map(|(n, a)| {
+        step(n as f32 / items.len() as f32);
         let icon = format!("https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{id}/{}", s(&a["icon"]));
         download(&icon, icon_file(&icon));
         let pct = a["player_percent_unlocked"].as_f64().or_else(|| s(&a["player_percent_unlocked"]).parse().ok());
@@ -55,14 +56,14 @@ fn fetch(id: &str) -> Option<Vec<Value>> {
     }).collect())
 }
 
-enum Msg { Found(Vec<(String, String)>), Game(String, String, Option<Vec<Value>>), Redraw }
+enum Msg { Progress(Option<(String, f32)>), Found(Vec<(String, String)>), Game(String, String, Option<Vec<Value>>), Redraw }
 
 struct App {
     d: Value, tx: mpsc::Sender<Msg>, rx: mpsc::Receiver<Msg>,
     tab: usize, game: Option<String>, folder: Option<String>, find: String,
     adding: bool, term: String, results: Vec<(String, String)>, basket: Vec<(String, String)>,
     editing: Option<(String, String, Vec<String>)>, // old name, new name, games
-    importing: bool, new_game: fx::NewGame, drag_y: f32, being: bool, stats: bool, settings_open: bool, excluded: std::collections::HashMap<String, egui::TextureHandle>, notes: Option<String>, profiles_open: bool, rename_to: String,
+    importing: bool, new_game: fx::NewGame, drag_y: f32, being: bool, stats: bool, settings_open: bool, excluded: std::collections::HashMap<String, egui::TextureHandle>, notes: Option<String>, loading: Option<(String, f32)>, banner: Option<view::Banner>, profiles_open: bool, rename_to: String,
     filter: usize, undo: Option<(String, String, Vec<String>)>, new_profile: String, status: String,
 }
 
@@ -70,7 +71,7 @@ impl App {
     fn blank(d: Value, tx: mpsc::Sender<Msg>, rx: mpsc::Receiver<Msg>) -> Self {
         App { d, tx, rx, tab: 0, game: None, folder: None, find: String::new(), adding: false, term: String::new(),
               results: vec![], basket: vec![], editing: None, filter: 0, undo: None,
-              new_profile: String::new(), status: String::new(), importing: false, new_game: Default::default(), drag_y: 0.0, being: false, stats: false, settings_open: false, excluded: Default::default(), notes: None, profiles_open: false, rename_to: String::new() }
+              new_profile: String::new(), status: String::new(), importing: false, new_game: Default::default(), drag_y: 0.0, being: false, stats: false, settings_open: false, excluded: Default::default(), notes: None, loading: None, banner: None, profiles_open: false, rename_to: String::new() }
     }
     fn new(cc: &eframe::CreationContext) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
@@ -165,10 +166,18 @@ impl App {
     fn start_download(&mut self, games: Vec<(String, String)>, ctx: egui::Context) {
         self.status = format!("Downloading {} game(s)...", games.len());
         let tx = self.tx.clone();
-        thread::spawn(move || for (id, name) in games {
-            let a = fetch(&id);
+        let total = games.len() as f32;
+        thread::spawn(move || for (k, (id, name)) in games.into_iter().enumerate() {
+            let step = |part: f32| {
+                let _ = tx.send(Msg::Progress(Some((name.clone(), (k as f32 + part * 0.95) / total))));
+                ctx.request_repaint();
+            };
+            step(0.0);
+            let a = fetch(&id, &step);
+            step(1.0);
             cover(&id);
             let _ = tx.send(Msg::Game(id, name, a));
+            if k as f32 + 1.0 == total { let _ = tx.send(Msg::Progress(None)); }
             ctx.request_repaint();
         });
     }
@@ -188,12 +197,21 @@ impl App {
         self.save();
     }
     fn row(&mut self, ui: &mut egui::Ui, group: &str, key: &str, mut job: egui::text::LayoutJob) -> bool {
+        let ids = if group == "#" { self.members(key) } else { vec![key.to_string()] };
+        let (d, t) = self.count(&ids);
+        let mark = job.sections.iter().map(|x| x.format.color).find(|c| *c != Color32::from_rgb(241, 242, 245)).unwrap_or(Color32::from_gray(60));
         let text = job.text.clone();
         let held = egui::DragAndDrop::payload::<(String, String, String)>(ui.ctx());
         let source = held.as_ref().is_some_and(|p| p.0 == group && p.1 == key);
         if source { for x in &mut job.sections { x.format.color = x.format.color.gamma_multiply(0.3); } }
         let r = ui.add(egui::Button::new(job).frame(false).wrap(false)
-            .min_size(vec2(ui.available_width(), 22.0)).sense(Sense::click_and_drag()));
+            .min_size(vec2(ui.available_width(), 34.0)).sense(Sense::click_and_drag()));
+        if ui.is_rect_visible(r.rect) {
+            ui.painter().rect_filled(egui::Rect::from_min_size(r.rect.left_top() + vec2(0.0, 5.0), vec2(5.0, r.rect.height() - 10.0)), 3.0, mark);
+            let right = view::percent(d, t);
+            let ink = if d > 0 { fx::tone(d, t) } else { Color32::from_gray(140) };
+            ui.painter().text(r.rect.right_center() - vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, right, egui::FontId::proportional(13.0), ink);
+        }
         r.dnd_set_drag_payload((group.to_string(), key.to_string(), text.trim().to_string()));
         if source { self.drag_y = r.rect.center().y; }
         if let Some(p) = r.dnd_hover_payload::<(String, String, String)>() {
@@ -235,23 +253,22 @@ impl App {
             }
             for f in self.folders() {
                 let ids = self.members(&f);
-                let (d, t) = self.count(&ids);
                 let col = self.hue(Some(&f));
                 let open = ui.make_persistent_id(&f);
                 let mut shown = ui.data_mut(|m| m.get_temp::<bool>(open).unwrap_or(false));
                 let arrow = if shown { "v" } else { ">" };
-                if self.row(ui, "#", &f, fx::title_job(&format!("{arrow} "), &f, &format!("   {}%", 100 * d / t.max(1)), Some(&f), col, 14.0)) {
+                if self.row(ui, "#", &f, fx::title_job(&format!("    {arrow} "), &f, "", Some(&f), col, 14.0)) {
                     shown = !shown;
                     ui.data_mut(|m| m.insert_temp(open, shown));
                 }
                 for id in &ids {
-                    if shown { let job = self.title(id, "      ", 14.0); if self.row(ui, &f, id, job) { self.game = Some(id.clone()); self.being = false; self.stats = false; } }
+                    if shown { let job = self.title(id, "        ", 14.0); if self.row(ui, &f, id, job) { self.game = Some(id.clone()); self.being = false; self.stats = false; } }
                 }
                 used.extend(ids);
             }
             for id in self.mine() {
                 if used.contains(&id) { continue; }
-                let job = self.title(&id, "", 14.0);
+                let job = self.title(&id, "    ", 14.0);
                 if self.row(ui, "", &id, job) { self.game = Some(id); self.being = false; self.stats = false; }
             }
         });
@@ -297,6 +314,9 @@ impl App {
                 ui.selectable_value(&mut self.new_game.other, true, "Other");
             });
             ui.separator();
+            if let Some((name, part)) = &self.loading {
+                ui.add(egui::ProgressBar::new(*part).fill(fx::ORANGE).text(format!("{:.0}%  {name}", part * 100.0)));
+            }
             if self.new_game.other { return self.other_game(ui); }
             let r = ui.text_edit_singleline(&mut self.term);
             if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -368,21 +388,29 @@ impl eframe::App for App {
                     if !had { self.find.clear(); }
                 }
                 Msg::Game(_, name, None) => self.status = format!("Could not download {name}"),
-                Msg::Redraw => self.excluded.clear(),
+                Msg::Redraw => { self.excluded.clear(); self.banner = None; }
+                Msg::Progress(p) => self.loading = p,
             }
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             if self.profiles_open { self.profiles_open = false; } else if self.settings_open { self.settings_open = false; } else if self.stats { self.stats = false; } else if self.being { self.being = false; } else if self.importing { self.importing = false; } else if self.adding { self.adding = false; } else if self.editing.take().is_none() && self.game.take().is_none() { self.folder = None; }
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::N)) { self.adding = true; }
-        egui::TopBottomPanel::top("top").exact_height(52.0).show(ctx, |ui| { extra::drag_bar(ui); ui.horizontal_centered(|ui| {
-            extra::logo(ui);
-            extra::window_buttons(ui, self);
-        }); });
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| ui.label(&self.status));
+        egui::TopBottomPanel::bottom("status").show(ctx, |ui| ui.horizontal(|ui| {
+            ui.label(&self.status);
+            if let Some((name, part)) = &self.loading {
+                ui.add(egui::ProgressBar::new(*part).desired_width(260.0).fill(fx::ORANGE).text(format!("{:.0}%  {name}", part * 100.0)));
+            }
+        }));
         let width = self.d["settings"]["side_width"].as_f64().unwrap_or(290.0) as f32;
         let side = egui::SidePanel::left("library").resizable(true).default_width(width).width_range(200.0..=700.0)
-            .show(ctx, |ui| self.sidebar(ui));
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| { ui.set_height(48.0); extra::drag_bar(ui); extra::logo(ui); });
+                self.sidebar(ui)
+            });
+        egui::TopBottomPanel::top("top").exact_height(52.0).show(ctx, |ui| { extra::drag_bar(ui); ui.horizontal_centered(|ui| {
+            extra::window_buttons(ui, self);
+        }); });
         let w = side.response.rect.width().round();
         if (w - width).abs() > 1.0 && !ctx.input(|i| i.pointer.any_down()) {
             self.d["settings"]["side_width"] = json!(w as i64);
