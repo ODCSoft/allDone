@@ -10,6 +10,7 @@ image = { version = "0.24", default-features = false, features = ["jpeg", "png"]
 serde_json = { version = "1", features = ["preserve_order"] }
 ureq = { version = "2", features = ["json"] }
 md5 = "0.7"
+base64 = "0.22"
 rfd = "0.14"
 
 [profile.release]

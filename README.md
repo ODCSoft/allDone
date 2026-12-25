@@ -1,36 +1,160 @@
+<div align="center">
+
+<img src="docs/images/banner.gif" alt="allDone: a progress bar filling up to 100" width="100%">
+
 # allDone
 
-**Your achievements, your way.**
+### Your achievements, your way.
 
-allDone is an achievement tracker written in Rust, built for people who want their record of accomplishments to mean something.
+![Rust](https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white)
+![Steam](https://img.shields.io/badge/Steam_games-1b2838?style=for-the-badge&logo=steam&logoColor=white)
+![Xbox](https://img.shields.io/badge/Xbox_360_%26_One-107C10?style=for-the-badge)
+![PlayStation](https://img.shields.io/badge/PlayStation-0070D1?style=for-the-badge&logo=playstation&logoColor=white)
+![JSON import](https://img.shields.io/badge/JSON_import-6E5AE6?style=for-the-badge&logo=json&logoColor=white)
 
-## Why I made this
+[Why](#-why-i-made-this) · [Features](#-features) · [Importing](#-importing-achievements) · [Shortcuts](#-shortcuts) · [Roadmap](#-roadmap) · [Getting started](#-getting-started)
 
-I wanted to make sure I had my achievements *my way*.
+</div>
 
-The breaking point was Ubisoft games on Steam. I'd launch one, it would sync with my Ubisoft account, and every achievement I had already earned would unlock on Steam all at once. The story of when and how I earned them was flattened into a single burst of notifications.
+---
+
+## 💡 Why I made this
+
+I wanted to make sure I had my achievements **my way**.
+
+> The breaking point was Ubisoft games on Steam. I'd launch one, it would sync with my Ubisoft account, and every achievement I had already earned would unlock on Steam all at once.
 
 So I built allDone: a place where my progress is mine to keep, and isn't rewritten because a launcher decided to sync.
 
-## Features
+## ✨ Features
 
-- **Personal achievement tracking**, separate from any store or launcher.
-- **JSON import** for Steam games that don't have achievements: bring your own list and track it like any other game.
-- **Profiles**, each with its own progress.
-- **Borderless interface** with a clean, modern look.
-- **Native Rust app.**
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/images/library.gif" alt="Opening a game, ticking achievements and filtering the list" width="100%">
+<h3>🏆 Achievement tracking</h3>
+<p>Your own record, separate from any store or launcher. You decide what is unlocked, and nothing syncs over it.</p>
+</td>
+<td width="50%" valign="top">
+<img src="docs/images/import.gif" alt="Searching for Portal 2 in the Xbox tab and adding it with its achievements" width="100%">
+<h3>📥 Achievement import</h3>
+<p>From Steam, Xbox, PlayStation or your own list, with titles, descriptions and icons. Handy for Steam games that don't have achievements.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/images/profiles.gif" alt="Switching between two profiles" width="100%">
+<h3>👤 Profiles</h3>
+<p>Each profile keeps its own games, progress, notes and franchises.</p>
+</td>
+<td width="50%" valign="top">
+<img src="docs/images/interface.gif" alt="Opening a franchise, the Stats page and the settings" width="100%">
+<h3>🪟 Borderless interface</h3>
+<p>A square, brutalist look with smooth transitions, in a native Rust app.</p>
+</td>
+</tr>
+</table>
 
-## Roadmap
+### 📚 Library
 
+- See every game with its cover and progress. Orange means in progress, blue means 100%.
+- Switch between all games, franchises and completed games, or search by name.
+- Group a series into a **franchise folder** with its own colour, picture and overall progress.
+- Drag games and franchises in the sidebar to reorder them.
+- Use your own cover for any game.
+
+### 🎮 Game page
+
+- Tick achievements as you earn them, filter by locked or unlocked, and search the list.
+- See how rare each achievement is, when the source says so.
+- Write **notes** and add **counters** for collectibles, such as 30 / 500 orbs.
+- Look for an interactive map on MapGenie or an achievement guide in one click.
+- Unlock everything at once, with an undo.
+- Refresh a Steam game to pick up new achievements.
+
+### ⭐ Now playing
+
+Pin the game you are taking to 100% and open the app straight on it.
+
+### 📊 Stats
+
+- Overall completion, finished games, and achievements unlocked and left to go.
+- Achievements unlocked per month over the last 12 months.
+- Your **10 rarest achievements**.
+- The games closest to 100%, and the progress of each franchise.
+
+### ⚙️ Settings
+
+Switch the glow, shine and colour effects on completed games, rarity percentages, the moving Stats banner and the transitions on or off.
+
+## 📥 Importing achievements
+
+Use **+ Add games** for a new game, or **More → Import achievements...** on a game you already have.
+
+| Tab | Where the list comes from | Rarity |
+|---|---|---|
+| **Steam** | Store search for new games, or the link of a Steam page for a game you already have | Steam players |
+| **Xbox** | Built-in search of 2,600+ Xbox 360 and Xbox One games, up to March 2019 | Borrowed from Steam when the same game is there with the same achievements |
+| **PlayStation** | The link of a [TrueTrophies](https://www.truetrophies.com/) game page | TrueTrophies members |
+| **Other** | A TrueTrophies or Steam link, a JSON file, or a list typed by hand when adding a game | Borrowed from Steam when possible |
+
+- Importing into a game never removes your ticks. Achievements with the same name are not duplicated.
+- Something wrong with an import? **More → Delete imported...** removes it all and leaves Steam's own achievements alone.
+- **More → Find rarity** looks up percentages for games you imported earlier.
+- Some Xbox lists are incomplete, usually missing DLC. The app tells you when that happens.
+- TrueTrophies percentages look higher than Steam's, because its members finish more of their games.
+- TrueAchievements and XboxAchievements links usually don't work, because these sites block apps.
+
+### Your own JSON file
+
+Choose it in the **Other** tab, or drop it on the window. Descriptions and icons are optional, and an icon can be a web link or a file next to the JSON. See [example.json](example.json).
+
+```json
+{
+  "name": "My Game",
+  "achievements": [
+    { "name": "First Steps", "description": "Finish the tutorial", "icon": "icons/first.png" },
+    "Just a name works too"
+  ]
+}
+```
+
+## ⚡ Shortcuts
+
+| Keys | Action |
+|---|---|
+| `Ctrl` + `N` | Add games |
+| `Ctrl` + `K` | Search |
+| `Esc` | Close the window or go back |
+
+## 🔒 Your data
+
+Everything is saved on your PC, in `%APPDATA%\TheOdisee`. There is no account, and allDone never reads or changes your Steam, Xbox or PlayStation progress. It only goes online to find games and download their lists, covers and icons.
+## 🧭 Roadmap
+
+- [x] Import games from Xbox and PlayStation.
 - [ ] Import games without Steam achievements and automatically get their achievements from Xbox or PlayStation.
-- [ ] Import games from Xbox, PlayStation and Nintendo.
 
-## Getting started
+## 🙏 Credits
 
-You'll need the [Rust toolchain](https://rustup.rs/).
+- Xbox achievement lists come from [prashantkhandelwal/XBoxAchievements](https://github.com/prashantkhandelwal/XBoxAchievements).
+- PlayStation trophy lists come from [TrueTrophies](https://www.truetrophies.com/).
+- Steam lists, covers and rarity come from [Steam](https://store.steampowered.com/).
+
+allDone is not affiliated with Valve, Microsoft, Sony or any of these sites.
+
+## 🚀 Getting started
+
+allDone is made for Windows. You'll need the [Rust toolchain](https://rustup.rs/).
 
 ```bash
-git clone <repository-url>
-cd <repository-folder>
+git clone https://github.com/ODCSoft/allDone.git
+cd allDone
 cargo run --release
 ```
+
+Or run `build.bat`, then open `target\release\allDone.exe`.
+
+## 📄 License
+
+[CC0 1.0](LICENSE): public domain, do what you like with it.

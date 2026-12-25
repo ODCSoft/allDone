@@ -2,8 +2,11 @@
 #![allow(non_snake_case)]
 mod extra;
 mod fx;
+mod link;
 mod stats;
+mod theme;
 mod view;
+mod xbox;
 use eframe::egui::{self, vec2, Color32, RichText, Sense};
 use serde_json::{json, Map, Value};
 use std::{fs, path::PathBuf, sync::mpsc, thread};
@@ -42,43 +45,46 @@ fn search(term: &str) -> Vec<(String, String)> {
         Some((id, name.replace("&amp;", "&").replace("&#39;", "'").replace("&quot;", "\"")))
     }).collect()
 }
-fn fetch(id: &str, step: &dyn Fn(f32)) -> Option<Vec<Value>> {
+fn steam_list(id: &str) -> Option<Vec<Value>> {
     let r: Value = ureq::get("https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/")
         .query("appid", id).query("language", "english").call().ok()?.into_json().ok()?;
-    let items = r["response"]["achievements"].as_array().cloned().unwrap_or_default();
+    Some(r["response"]["achievements"].as_array().cloned().unwrap_or_default())
+}
+fn steam_percent(a: &Value) -> Option<f64> { a["player_percent_unlocked"].as_f64().or_else(|| s(&a["player_percent_unlocked"]).parse().ok()) }
+fn fetch(id: &str, step: &dyn Fn(f32)) -> Option<Vec<Value>> {
+    let items = steam_list(id)?;
     Some(items.iter().enumerate().map(|(n, a)| {
         step(n as f32 / items.len() as f32);
         let icon = format!("https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/{id}/{}", s(&a["icon"]));
         download(&icon, icon_file(&icon));
-        let pct = a["player_percent_unlocked"].as_f64().or_else(|| s(&a["player_percent_unlocked"]).parse().ok());
         json!({"id": a["internal_name"], "name": a["localized_name"], "desc": a["localized_desc"],
-               "icon": icon, "percent": pct, "hidden": a["hidden"]})
+               "icon": icon, "percent": steam_percent(a), "hidden": a["hidden"]})
     }).collect())
 }
 
-enum Msg { Progress(Option<(String, f32)>), Found(Vec<(String, String)>), Game(String, String, Option<Vec<Value>>), Redraw }
+enum Msg { Progress(Option<(String, f32)>), Found(Vec<(String, String)>), Game(String, String, Option<Vec<Value>>), Link(Option<String>, Result<link::Found, String>), FindRarity(String), Rarity(String, std::collections::HashMap<String, f64>, bool), Redraw }
+
+/// Something that waits for the user to say yes.
+enum Confirm { Game(String), Folder(String), Imported(String) }
 
 struct App {
     d: Value, tx: mpsc::Sender<Msg>, rx: mpsc::Receiver<Msg>,
     tab: usize, game: Option<String>, folder: Option<String>, find: String,
     adding: bool, term: String, results: Vec<(String, String)>, basket: Vec<(String, String)>,
     editing: Option<(String, String, Vec<String>)>, // old name, new name, games
-    importing: bool, new_game: fx::NewGame, drag_y: f32, being: bool, stats: bool, settings_open: bool, excluded: std::collections::HashMap<String, egui::TextureHandle>, notes: Option<String>, loading: Option<(String, f32)>, banner: Option<view::Banner>, profiles_open: bool, rename_to: String,
-    filter: usize, undo: Option<(String, String, Vec<String>)>, new_profile: String, status: String,
+    importing: bool, new_game: fx::NewGame, link: link::Link, drag_y: f32, being: bool, stats: bool, settings_open: bool, excluded: std::collections::HashMap<String, egui::TextureHandle>, notes: Option<String>, loading: Option<(String, f32)>, profiles_open: bool, rename_to: String,
+    filter: usize, undo: Option<(String, String, Vec<String>)>, confirm: Option<Confirm>, new_profile: String, status: String,
 }
 
 impl App {
     fn blank(d: Value, tx: mpsc::Sender<Msg>, rx: mpsc::Receiver<Msg>) -> Self {
         App { d, tx, rx, tab: 0, game: None, folder: None, find: String::new(), adding: false, term: String::new(),
-              results: vec![], basket: vec![], editing: None, filter: 0, undo: None,
-              new_profile: String::new(), status: String::new(), importing: false, new_game: Default::default(), drag_y: 0.0, being: false, stats: false, settings_open: false, excluded: Default::default(), notes: None, loading: None, banner: None, profiles_open: false, rename_to: String::new() }
+              results: vec![], basket: vec![], editing: None, filter: 0, undo: None, confirm: None,
+              new_profile: String::new(), status: String::new(), importing: false, new_game: Default::default(), link: Default::default(), drag_y: 0.0, being: false, stats: false, settings_open: false, excluded: Default::default(), notes: None, loading: None, profiles_open: false, rename_to: String::new() }
     }
     fn new(cc: &eframe::CreationContext) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
-        let mut v = egui::Visuals::dark();
-        v.panel_fill = Color32::from_rgb(14, 15, 18);
-        v.selection.bg_fill = Color32::from_rgb(79, 107, 255);
-        extra::style(&cc.egui_ctx, v);
+        theme::apply(&cc.egui_ctx);
         let _ = fs::create_dir_all(dir().join("icons"));
         let file = dir().join("data.json");
         // An unreadable save must never be replaced by an empty one.
@@ -196,21 +202,40 @@ impl App {
         }
         self.save();
     }
-    fn row(&mut self, ui: &mut egui::Ui, group: &str, key: &str, mut job: egui::text::LayoutJob) -> bool {
+    /// One line of the sidebar. `fold` is how far a franchise is open, None for a game.
+    fn row(&mut self, ui: &mut egui::Ui, group: &str, key: &str, mut job: egui::text::LayoutJob, fold: Option<f32>) -> bool {
         let ids = if group == "#" { self.members(key) } else { vec![key.to_string()] };
         let (d, t) = self.count(&ids);
-        let mark = job.sections.iter().map(|x| x.format.color).find(|c| *c != Color32::from_rgb(241, 242, 245)).unwrap_or(Color32::from_gray(60));
+        let mark = job.sections.iter().map(|x| x.format.color).find(|c| *c != Color32::from_rgb(241, 242, 245)).unwrap_or(theme::LINE);
         let text = job.text.clone();
         let held = egui::DragAndDrop::payload::<(String, String, String)>(ui.ctx());
         let source = held.as_ref().is_some_and(|p| p.0 == group && p.1 == key);
         if source { for x in &mut job.sections { x.format.color = x.format.color.gamma_multiply(0.3); } }
-        let r = ui.add(egui::Button::new(job).frame(false).wrap(false)
-            .min_size(vec2(ui.available_width(), 34.0)).sense(Sense::click_and_drag()));
+        // long titles end in "…" instead of running under the percentage
+        let indent = if group == "#" || group.is_empty() { 0.0 } else { 20.0 }; // game inside a franchise
+        let before = if fold.is_some() { 30.0 } else { 14.0 };
+        job.wrap = egui::text::TextWrapping { max_width: ui.available_width() - 62.0 - indent - before, max_rows: 1, break_anywhere: true, ..Default::default() };
+        let text_line = ui.fonts(|f| f.layout_job(job));
+        let (mut rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), theme::TARGET), Sense::click_and_drag());
+        rect.min.x += indent;
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, &text));
+        let open = group != "#" && !self.being && !self.stats && self.game.as_deref() == Some(key);
+        let id = egui::Id::new(("row", group, key));
+        let hot = theme::glide(ui.ctx(), id.with("hot"), r.hovered() || r.has_focus());
+        let on = theme::glide(ui.ctx(), id.with("on"), open);
+        ui.painter().rect_filled(rect, 0.0, theme::mix(theme::mix(Color32::TRANSPARENT, theme::SURFACE, hot), theme::HOT, on));
+        if let Some(k) = fold {
+            // the arrow turns from right to down
+            let (sin, cos) = (k * std::f32::consts::FRAC_PI_2).sin_cos();
+            let tip = |x: f32, y: f32| rect.left_center() + vec2(18.0 + x * cos - y * sin, x * sin + y * cos);
+            ui.painter().add(egui::Shape::line(vec![tip(-2.5, -4.5), tip(2.5, 0.0), tip(-2.5, 4.5)], egui::Stroke::new(1.8f32, theme::INK)));
+        }
+        ui.painter().galley(egui::pos2(rect.left() + before, rect.center().y - text_line.size().y / 2.0), text_line, theme::INK);
         if ui.is_rect_visible(r.rect) {
-            ui.painter().rect_filled(egui::Rect::from_min_size(r.rect.left_top() + vec2(0.0, 5.0), vec2(5.0, r.rect.height() - 10.0)), 3.0, mark);
+            ui.painter().rect_filled(egui::Rect::from_min_size(rect.left_top() + vec2(0.0, 4.0), vec2(5.0, r.rect.height() - 8.0)), 0.0, mark);
             let right = view::percent(d, t);
-            let ink = if d > 0 { fx::tone(d, t) } else { Color32::from_gray(140) };
-            ui.painter().text(r.rect.right_center() - vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, right, egui::FontId::proportional(13.0), ink);
+            let ink = if d > 0 { fx::tone(d, t) } else { theme::MUTED };
+            ui.painter().text(r.rect.right_center() - vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, right, theme::brand(12.0), ink);
         }
         r.dnd_set_drag_payload((group.to_string(), key.to_string(), text.trim().to_string()));
         if source { self.drag_y = r.rect.center().y; }
@@ -219,7 +244,7 @@ impl App {
                 // the line shows exactly where the item will land
                 let y = if self.drag_y < r.rect.center().y { r.rect.bottom() + 1.0 } else { r.rect.top() - 1.0 };
                 let accent = Color32::from_rgb(91, 140, 255);
-                ui.painter().rect_filled(r.rect, 3.0, accent.gamma_multiply(0.15));
+                ui.painter().rect_filled(r.rect, 0.0, accent.gamma_multiply(0.15));
                 ui.painter().hline(r.rect.x_range(), y, egui::Stroke::new(2.0, accent));
             }
         }
@@ -229,14 +254,15 @@ impl App {
         r.on_hover_cursor(egui::CursorIcon::Grab).clicked()
     }
     fn sidebar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            if view::icon(ui, "home", "Home").clicked() { self.game = None; self.folder = None; self.being = false; self.stats = false; }
-            if view::icon(ui, "star", "currentGame").clicked() { self.being = true; self.stats = false; }
-            if view::icon(ui, "person", "Profile").clicked() { self.stats = true; }
-            if view::icon(ui, "plus", "Add games").clicked() { self.adding = true; }
-            if view::icon(ui, "gear", "Settings").clicked() { self.settings_open = !self.settings_open; }
-        });
-        ui.separator();
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let library = !self.being && !self.stats && self.game.is_none();
+        if theme::action(ui, "home", "Library", library, true).clicked() { self.game = None; self.folder = None; self.being = false; self.stats = false; }
+        if theme::action(ui, "star", "Now playing", self.being && !self.stats, true).clicked() { self.being = true; self.stats = false; }
+        if theme::action(ui, "chart", "Stats", self.stats, true).clicked() { self.stats = true; }
+        if theme::action(ui, "gear", "Settings", self.settings_open, true).clicked() { self.settings_open = !self.settings_open; }
+        ui.add_space(8.0);
+        if ui.add(theme::primary("+ Add games").min_size(vec2(ui.available_width(), 40.0))).on_hover_text("Ctrl+N").clicked() { self.adding = true; }
+        ui.add_space(10.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let mut used = vec![];
             if let Some(p) = egui::DragAndDrop::payload::<(String, String, String)>(ui.ctx()) {
@@ -256,33 +282,50 @@ impl App {
                 let col = self.hue(Some(&f));
                 let open = ui.make_persistent_id(&f);
                 let mut shown = ui.data_mut(|m| m.get_temp::<bool>(open).unwrap_or(false));
-                let arrow = if shown { "v" } else { ">" };
-                if self.row(ui, "#", &f, fx::title_job(&format!("    {arrow} "), &f, "", Some(&f), col, 14.0)) {
+                let k = theme::glide(ui.ctx(), open.with("fold"), shown);
+                if self.row(ui, "#", &f, fx::title_job("", &f, "", Some(&f), col, 14.0), Some(k)) {
                     shown = !shown;
                     ui.data_mut(|m| m.insert_temp(open, shown));
                 }
-                for id in &ids {
-                    if shown { let job = self.title(id, "        ", 14.0); if self.row(ui, &f, id, job) { self.game = Some(id.clone()); self.being = false; self.stats = false; } }
+                if k > 0.0 && !ids.is_empty() {
+                    // the games slide out from under their franchise and push the rest down
+                    let full = vec2(ui.available_width(), ids.len() as f32 * (theme::TARGET + 2.0) - 2.0);
+                    let (area, _) = ui.allocate_exact_size(vec2(full.x, full.y * k), Sense::hover());
+                    let place = egui::Rect::from_min_size(area.min - vec2(0.0, 16.0 * (1.0 - k)), full);
+                    let mut inner = ui.child_ui_with_id_source(place, *ui.layout(), ("fold", &f));
+                    inner.set_clip_rect(area.expand2(vec2(0.0, 2.0)).intersect(ui.clip_rect()));
+                    inner.set_opacity(k);
+                    for id in &ids {
+                        let job = self.title(id, "", 14.0);
+                        if self.row(&mut inner, &f, id, job, None) { self.game = Some(id.clone()); self.being = false; self.stats = false; }
+                    }
                 }
                 used.extend(ids);
             }
             for id in self.mine() {
                 if used.contains(&id) { continue; }
-                let job = self.title(&id, "    ", 14.0);
-                if self.row(ui, "", &id, job) { self.game = Some(id); self.being = false; self.stats = false; }
+                let job = self.title(&id, "", 14.0);
+                if self.row(ui, "", &id, job, None) { self.game = Some(id); self.being = false; self.stats = false; }
             }
         });
     }
     fn home(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        let (d, t) = self.count(&self.mine());
+        ui.horizontal(|ui| {
+            ui.label(theme::title("Library", 30.0));
+            ui.add_space(8.0);
+            ui.label(theme::muted(format!("{} complete   ·   {d} of {t} achievements", view::percent(d, t))));
+        });
         ui.horizontal(|ui| {
             for (i, t) in ["All games", "Franchises", "Completed"].iter().enumerate() {
-                if ui.selectable_label(self.tab == i, *t).clicked() { self.tab = i; self.folder = None; }
+                if ui.add(egui::SelectableLabel::new(self.tab == i, *t)).clicked() { self.tab = i; self.folder = None; }
             }
             if self.tab == 1 && ui.button("+ Franchise folder").clicked() { self.editing = Some(Default::default()); }
-            let (d, t) = self.count(&self.mine());
-            ui.label(format!("{}% complete ({d}/{t})", 100 * d / t.max(1)));
             self.search_box(ui);
         });
+        ui.add_space(4.0);
+        theme::appear(ui, "grid", &format!("{} {:?}", self.tab, self.folder));
         let folders = self.tab == 1 && self.folder.is_none();
         let mut items = match &self.folder { Some(f) => self.members(f), None if folders => self.folders(), None => self.mine() };
         if !folders { items.sort_by_key(|i| self.name(i).to_lowercase()); }
@@ -294,11 +337,27 @@ impl App {
         });
         if let Some(f) = self.folder.clone() {
             ui.horizontal(|ui| {
+                if ui.button("← Franchises").clicked() { self.folder = None; }
                 ui.heading(&f);
-                ui.menu_button("⋯", |ui| self.folder_menu(ui, &f));
+                ui.menu_button("Edit", |ui| self.folder_menu(ui, &f));
             });
         }
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        if items.is_empty() {
+            if !q.is_empty() {
+                theme::empty(ui, "Nothing found", "No title matches your search.");
+                if ui.button("Clear search").clicked() { self.find.clear(); }
+            } else if folders {
+                theme::empty(ui, "No franchises yet", "Group the games of a series to follow them together.");
+                if ui.add(theme::primary("+ Franchise folder")).clicked() { self.editing = Some(Default::default()); }
+            } else if self.tab == 2 {
+                theme::empty(ui, "Nothing completed yet", "Games you finish to 100% show up here.");
+            } else {
+                theme::empty(ui, "Your library is empty", "Add a game to start tracking its achievements.");
+                if ui.add(theme::primary("+ Add games")).clicked() { self.adding = true; }
+            }
+            return;
+        }
+        egui::ScrollArea::vertical().id_source(("library", self.tab, &self.folder)).auto_shrink([false, false]).show(ui, |ui| {
             egui::Frame::none().inner_margin(12.0).show(ui, |ui| ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(18.0, 18.0);
                 for key in &items { self.tile(ui, key, folders); }
@@ -307,29 +366,33 @@ impl App {
     }
     fn windows(&mut self, ctx: &egui::Context) {
         let mut open = self.adding;
-        egui::Window::new("Add games").open(&mut open).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Platform:");
-                ui.selectable_value(&mut self.new_game.other, false, "Steam");
-                ui.selectable_value(&mut self.new_game.other, true, "Other");
-            });
-            ui.separator();
+        theme::window(ctx, "Add games").open(&mut open).default_width(460.0).show(ctx, |ui| {
+            self.platform_tabs(ui);
             if let Some((name, part)) = &self.loading {
-                ui.add(egui::ProgressBar::new(*part).fill(fx::ORANGE).text(format!("{:.0}%  {name}", part * 100.0)));
+                theme::loading(ui, name, *part);
             }
-            if self.new_game.other { return self.other_game(ui); }
-            let r = ui.text_edit_singleline(&mut self.term);
-            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                let (term, tx, c) = (self.term.clone(), self.tx.clone(), ctx.clone());
-                thread::spawn(move || { let _ = tx.send(Msg::Found(search(&term))); c.request_repaint(); });
+            if self.link.source != 0 {
+                let room = ctx.screen_rect().height() - 190.0;
+                egui::ScrollArea::vertical().id_source("add-other").max_height(room).show(ui, |ui| self.other_game(ui));
+                return;
             }
+            ui.horizontal(|ui| {
+                let r = ui.add(theme::field(&mut self.term).hint_text("Search the Steam store").desired_width(320.0));
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if (ui.button("Search").clicked() || enter) && !self.term.trim().is_empty() {
+                    let (term, tx, c) = (self.term.clone(), self.tx.clone(), ctx.clone());
+                    self.status = "Searching Steam...".into();
+                    thread::spawn(move || { let _ = tx.send(Msg::Found(search(&term))); c.request_repaint(); });
+                }
+            });
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| for g in self.results.clone() {
                 let mut on = self.basket.contains(&g);
                 if ui.checkbox(&mut on, g.1.as_str()).changed() {
                     if on { self.basket.push(g); } else { self.basket.retain(|x| x != &g); }
                 }
             });
-            if ui.button(format!("Add {} game(s)", self.basket.len())).clicked() && !self.basket.is_empty() {
+            let label = match self.basket.len() { 0 => "Select games to add".into(), 1 => "Add 1 game".into(), n => format!("Add {n} games") };
+            if ui.add_enabled(!self.basket.is_empty(), theme::primary(&label)).clicked() {
                 let games = std::mem::take(&mut self.basket);
                 self.start_download(games, ctx.clone());
             }
@@ -337,9 +400,9 @@ impl App {
         self.adding &= open;
         let Some((old, mut name, mut pick)) = self.editing.take() else { return };
         let (mut open, mut done) = (true, false);
-        egui::Window::new("Franchise folder").open(&mut open).show(ctx, |ui| {
+        theme::window(ctx, "Franchise folder").open(&mut open).default_width(380.0).show(ctx, |ui| {
             ui.label("Name of the series");
-            ui.text_edit_singleline(&mut name);
+            ui.add(theme::field(&mut name).desired_width(f32::INFINITY));
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| for id in self.mine() {
                 let mut on = pick.contains(&id);
                 if ui.checkbox(&mut on, self.name(&id)).changed() {
@@ -347,7 +410,7 @@ impl App {
                 }
             });
             let free = name == old || self.prof()["folders"].get(&name).is_none();
-            done = ui.add_enabled(free && !name.trim().is_empty() && !pick.is_empty(), egui::Button::new("Save folder")).clicked();
+            done = ui.add_enabled(free && !name.trim().is_empty() && !pick.is_empty(), theme::primary("Save folder")).clicked();
         });
         if done {
             let n = HUES.len();
@@ -377,10 +440,14 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) { self.draw(ctx); }
+}
+
+impl App {
+    fn draw(&mut self, ctx: &egui::Context) {
         while let Ok(m) = self.rx.try_recv() {
             match m {
-                Msg::Found(r) => { if r.is_empty() { self.status = "No results.".into(); } self.results = r; }
+                Msg::Found(r) => { self.status = if r.is_empty() { "No Steam game found. Try another spelling.".into() } else { format!("{} games found", r.len()) }; self.results = r; }
                 Msg::Game(id, name, Some(a)) => {
                     let had = self.mine().contains(&id);
                     self.status = format!("{} {name}", if had { "Updated" } else { "Added" });
@@ -388,21 +455,25 @@ impl eframe::App for App {
                     if !had { self.find.clear(); }
                 }
                 Msg::Game(_, name, None) => self.status = format!("Could not download {name}"),
-                Msg::Redraw => { self.excluded.clear(); self.banner = None; }
+                Msg::Link(game, found) => self.linked(game, found),
+                Msg::FindRarity(id) => self.find_rarity(ctx, &id, false),
+                Msg::Rarity(id, found, asked) => self.rarity_found(&id, &found, asked),
+                Msg::Redraw => self.excluded.clear(),
                 Msg::Progress(p) => self.loading = p,
             }
         }
+        theme::set_motion(ctx, self.opt("motion"));
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            if self.profiles_open { self.profiles_open = false; } else if self.settings_open { self.settings_open = false; } else if self.stats { self.stats = false; } else if self.being { self.being = false; } else if self.importing { self.importing = false; } else if self.adding { self.adding = false; } else if self.editing.take().is_none() && self.game.take().is_none() { self.folder = None; }
+            if self.confirm.take().is_some() {} else if self.link.close() {} else if self.profiles_open { self.profiles_open = false; } else if self.settings_open { self.settings_open = false; } else if self.stats { self.stats = false; } else if self.being { self.being = false; } else if self.importing { self.importing = false; } else if self.adding { self.adding = false; } else if self.editing.take().is_none() && self.game.take().is_none() { self.folder = None; }
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::N)) { self.adding = true; }
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| ui.horizontal(|ui| {
             ui.label(&self.status);
             if let Some((name, part)) = &self.loading {
-                ui.add(egui::ProgressBar::new(*part).desired_width(260.0).fill(fx::ORANGE).text(format!("{:.0}%  {name}", part * 100.0)));
+                theme::loading(ui, name, *part);
             }
         }));
-        let width = self.d["settings"]["side_width"].as_f64().unwrap_or(290.0) as f32;
+        let width = self.d["settings"]["side_width"].as_f64().unwrap_or(280.0) as f32;
         let side = egui::SidePanel::left("library").resizable(true).default_width(width).width_range(200.0..=700.0)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| { ui.set_height(48.0); extra::drag_bar(ui); extra::logo(ui); });
@@ -416,17 +487,25 @@ impl eframe::App for App {
             self.d["settings"]["side_width"] = json!(w as i64);
             self.save();
         }
-        egui::CentralPanel::default().show(ctx, |ui| match self.game.clone() {
-            _ if self.stats => self.stats_page(ui),
-            _ if self.being => self.being_done(ui),
-            Some(id) if self.mine().contains(&id) => self.game_view(ui, id),
-            _ => self.home(ui),
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let game = self.game.clone().filter(|id| self.mine().contains(id));
+            let page = if self.stats { "stats" } else if self.being { "playing" } else { game.as_deref().unwrap_or("library") };
+            theme::appear(ui, "page", page);
+            match game {
+                _ if self.stats => self.stats_page(ui),
+                _ if self.being => self.being_done(ui),
+                Some(id) => self.game_view(ui, id),
+                None => self.home(ui),
+            }
         });
         self.profile_window(ctx);
         self.windows(ctx);
         self.import_window(ctx);
+        self.link_window(ctx);
         self.notes_window(ctx);
         self.settings_window(ctx);
+        self.confirm_window(ctx);
+        theme::raise_windows(ctx);
         extra::resize_edges(ctx);
     }
 }

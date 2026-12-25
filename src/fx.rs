@@ -1,6 +1,6 @@
 //! Completion glow, iridescent finish and partial franchise colouring.
 use super::*;
-use egui::{epaint::Mesh, text::LayoutJob, FontId, Rect, Shape, TextFormat};
+use egui::{epaint::Mesh, text::LayoutJob, Rect, Shape, TextFormat};
 
 fn noise(x: f32, y: f32) -> f32 {
     let hash = |i: f32, j: f32| ((i * 127.1 + j * 311.7).sin() * 43758.547).rem_euclid(1.0);
@@ -93,7 +93,7 @@ pub fn title_job(before: &str, title: &str, after: &str, franchise: Option<&str>
     let words: Vec<&str> = title.split_whitespace().collect();
     let (a, b) = franchise.map_or((0, 0), |f| matching(&words, f));
     let mut job = LayoutJob::default();
-    let mut add = |text: &str, color| job.append(text, 0.0, TextFormat { font_id: FontId::proportional(size), color, ..Default::default() });
+    let mut add = |text: &str, color| job.append(text, 0.0, TextFormat { font_id: theme::brand(size), color, ..Default::default() });
     add(before, white);
     for (i, w) in words.iter().enumerate() {
         add(&format!("{}{w}", if i > 0 { " " } else { "" }), if i >= a && i < b { hue } else { white });
@@ -108,7 +108,7 @@ impl App {
     }
     pub fn search_box(&mut self, ui: &mut egui::Ui) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut self.find).hint_text("Search (Ctrl+K)").desired_width(220.0));
+            let r = ui.add(theme::field(&mut self.find).hint_text("Search (Ctrl+K)").desired_width(ui.available_width().clamp(80.0, 220.0)));
             if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::K)) { r.request_focus(); }
         });
     }
@@ -120,15 +120,16 @@ impl App {
         self.save();
     }
     pub fn being_done(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("currentGame").size(20.0).color(Color32::from_rgb(91, 140, 255)).strong());
+        ui.add_space(6.0);
+        ui.label(theme::title("Now playing", 30.0));
         if let Some(id) = self.grinding() { return self.game_view(ui, id); }
-        ui.horizontal(|ui| { ui.label("Choose the game you are grinding to 100%"); self.search_box(ui); });
+        ui.horizontal(|ui| { ui.label(theme::muted("Choose the game you are taking to 100%")); self.search_box(ui); });
         let q = self.find.to_lowercase();
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| for id in self.mine() {
+        egui::ScrollArea::vertical().id_source("pick-game").auto_shrink([false, false]).show(ui, |ui| for id in self.mine() {
             let (d, t) = self.count(std::slice::from_ref(&id));
             if (t == 0 || d < t) && self.name(&id).to_lowercase().contains(&q) {
                 let job = self.title(&id, "", 16.0);
-                if ui.add(egui::Button::new(job).min_size(vec2(ui.available_width(), 32.0))).clicked() {
+                if ui.add(egui::Button::new(job).min_size(vec2(ui.available_width(), 40.0))).clicked() {
                     self.find.clear();
                     self.set_grinding(Some(id));
                 }
@@ -138,13 +139,15 @@ impl App {
     /// "hello, NAME !" with the name opening the profile window.
     pub fn greeting(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.label(RichText::new(" !").size(16.0));
+        ui.label(RichText::new("!").size(16.0));
+        ui.add_space(5.0);
         let name = RichText::new(self.who()).size(16.0).strong().color(Color32::from_rgb(91, 140, 255));
         if ui.add(egui::Button::new(name).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.rename_to = self.who();
             self.profiles_open = true;
         }
-        ui.label(RichText::new("hello, ").size(16.0));
+        ui.add_space(6.0);
+        ui.label(RichText::new("hello,").size(16.0));
     }
     fn switch(&mut self, who: String) {
         self.d["profile"] = json!(who);
@@ -155,14 +158,15 @@ impl App {
     }
     pub fn profile_window(&mut self, ctx: &egui::Context) {
         let mut open = self.profiles_open;
-        egui::Window::new("Profiles").open(&mut open).show(ctx, |ui| {
+        theme::window(ctx, "Profiles").open(&mut open).default_width(300.0).show(ctx, |ui| {
             for p in keys(&self.d["profiles"]) {
                 if ui.selectable_label(p == self.who(), &p).clicked() { self.switch(p); }
             }
-            ui.separator();
-            ui.text_edit_singleline(&mut self.rename_to);
+            ui.add_space(10.0);
+            ui.label("Rename this profile");
+            ui.add(theme::field(&mut self.rename_to).desired_width(280.0));
             let new = self.rename_to.trim().to_string();
-            if ui.button("Rename current profile").clicked() && !new.is_empty() && self.d["profiles"].get(&new).is_none() {
+            if ui.button("Rename").clicked() && !new.is_empty() && self.d["profiles"].get(&new).is_none() {
                 let old = self.who();
                 if let Some(m) = self.d["profiles"].as_object() {
                     let renamed = m.iter().map(|(k, v)| (if *k == old { new.clone() } else { k.clone() }, v.clone())).collect();
@@ -170,8 +174,9 @@ impl App {
                     self.switch(new);
                 }
             }
-            ui.separator();
-            ui.text_edit_singleline(&mut self.new_profile);
+            ui.add_space(10.0);
+            ui.label("New profile");
+            ui.add(theme::field(&mut self.new_profile).hint_text("Name").desired_width(280.0));
             let new = self.new_profile.trim().to_string();
             if ui.button("Create profile").clicked() && !new.is_empty() && self.d["profiles"].get(&new).is_none() {
                 self.d["profiles"][&new] = json!({"games": {}});
@@ -184,39 +189,49 @@ impl App {
 }
 
 #[derive(Default)]
-pub struct NewGame { pub other: bool, name: String, lines: String, cover: Option<PathBuf>, json: Vec<Value> }
+pub struct NewGame { pub name: String, lines: String, cover: Option<PathBuf>, json: Vec<Value>, note: String }
+
+impl NewGame {
+    /// Keeps a list read from a file or a link until the game is added.
+    pub fn loaded(&mut self, f: link::Found) {
+        if self.name.trim().is_empty() { self.name = f.name; }
+        self.json = f.all;
+        self.note = f.note;
+        if self.cover.is_none() {
+            let file = std::env::temp_dir().join("alldone-cover.jpg");
+            self.cover = f.cover.and_then(|c| fs::write(&file, c).ok()).map(|_| file);
+        }
+    }
+}
 
 impl App {
     /// Form for a game that is not on Steam.
     pub fn other_game(&mut self, ui: &mut egui::Ui) {
-        ui.label("Game name");
-        ui.text_edit_singleline(&mut self.new_game.name);
-        ui.label("Achievements, one per line:  Name | requirement (optional)");
-        egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-            ui.add(egui::TextEdit::multiline(&mut self.new_game.lines).desired_rows(8).desired_width(f32::INFINITY));
-        });
-        ui.horizontal(|ui| {
-            if ui.button("Choose cover image (optional)").clicked() {
-                self.new_game.cover = rfd::FileDialog::new().add_filter("Image", &["png", "jpg", "jpeg"]).pick_file();
-            }
-            if let Some(n) = self.new_game.cover.as_ref().and_then(|p| p.file_name()) { ui.label(n.to_string_lossy()); }
-        });
-        if ui.button("Upload achievements JSON").clicked() {
-            if let Some(p) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
-                let stem = p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                match fs::read_to_string(&p).ok().and_then(|t| extra::parse(&t, &stem)) {
-                    Some((name, mut all)) => {
-                        extra::load_icons(&mut all, &p, ui.ctx());
-                        if self.new_game.name.trim().is_empty() { self.new_game.name = name; }
-                        self.new_game.json = all;
-                    }
-                    None => self.status = "That file has no achievements I can read (see example.json).".into(),
-                }
-            }
+        ui.label(theme::title("1. Achievements", 15.0));
+        self.link_row(ui, None);
+        // the other platforms have a source, but never hide lines that would be added
+        if self.link.source >= 3 || !self.new_game.lines.trim().is_empty() { ui.collapsing("Type them by hand", |ui| {
+            ui.label(theme::muted("One per line:  Name | requirement (optional)"));
+            egui::ScrollArea::vertical().id_source("typed").max_height(110.0).show(ui, |ui| {
+                ui.add(egui::TextEdit::multiline(&mut self.new_game.lines).desired_rows(4).desired_width(f32::INFINITY));
+            });
+        }); }
+        if !self.new_game.json.is_empty() {
+            theme::tag(ui, &format!("{} achievements ready", self.new_game.json.len()), fx::BLUE);
+            if !self.new_game.note.is_empty() { ui.add(egui::Label::new(theme::muted(&self.new_game.note)).wrap(true)); }
         }
-        if !self.new_game.json.is_empty() { ui.label(format!("{} achievements loaded from the file", self.new_game.json.len())); }
+        ui.add_space(6.0);
+        ui.label(theme::title("2. Game", 15.0));
+        ui.add(theme::field(&mut self.new_game.name).hint_text("Game name (required)").desired_width(420.0));
+        ui.horizontal(|ui| {
+            if ui.button("Choose a cover...").clicked() {
+                if let Some(p) = rfd::FileDialog::new().add_filter("Image", &["png", "jpg", "jpeg"]).pick_file() { self.new_game.cover = Some(p); }
+            }
+            ui.label(theme::muted(if self.new_game.cover.is_some() { "Cover ready" } else { "Optional" }));
+        });
+        ui.add_space(6.0);
         let name = self.new_game.name.trim().to_string();
-        if !ui.add_enabled(!name.is_empty(), egui::Button::new("Add game")).clicked() { return; }
+        if !ui.add_enabled(!name.is_empty() && !self.link_busy(), theme::primary("Add game")).clicked() { return; }
         // same name as a saved game: reuse it, so nothing is duplicated or overwritten
         let id = keys(&self.d["games"]).into_iter().find(|i| self.name(i).eq_ignore_ascii_case(&name))
             .unwrap_or_else(|| format!("other-{}", (now() * 1000.0) as u64));
@@ -233,6 +248,7 @@ impl App {
             if let Err(e) = fs::copy(p, cover_file(&id)) { self.status = format!("Cover not copied: {e}"); }
             ui.ctx().forget_all_images();
             self.excluded.remove(&id);
+            self.excluded.remove(&format!("soft {id}"));
         }
         if all.is_empty() {
             self.d["games"][&id] = json!({"name": name, "achievements": []});
@@ -242,7 +258,8 @@ impl App {
         } else {
             self.imported(id.clone(), name, all, vec![]);
         }
-        self.new_game = NewGame { other: true, ..Default::default() };
+        self.new_game = NewGame::default();
+        let _ = self.tx.send(Msg::FindRarity(id.clone()));
         (self.adding, self.being, self.game) = (false, false, Some(id));
     }
 }

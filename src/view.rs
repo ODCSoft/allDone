@@ -1,17 +1,12 @@
 //! Cover library, game page, icon buttons and notes.
 use super::*;
-use egui::{epaint::Mesh, pos2, Align2, FontId, Rect, Shape, Stroke};
+use egui::{pos2, Align2, FontId, Rect, Shape, Stroke};
 
-const BLUE: Color32 = Color32::from_rgb(91, 140, 255);
-pub fn panel() -> egui::Frame { egui::Frame::none().fill(Color32::from_rgb(21, 23, 29)).rounding(10.0).inner_margin(14.0) }
+const BLUE: Color32 = fx::BLUE;
 
-/// Square button with a drawn icon, so no icon font is needed.
-pub fn icon(ui: &mut egui::Ui, kind: &str, tip: &str) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
-    let col = if resp.hovered() { BLUE } else { Color32::from_gray(200) };
-    let p = ui.painter();
-    p.rect(r, 8.0, Color32::from_rgb(24, 26, 33), Stroke::new(1.0, if resp.hovered() { BLUE } else { Color32::from_gray(45) }));
-    let (c, s) = (r.center(), Stroke::new(1.6, col));
+/// Drawn icon, so no icon font is needed.
+pub fn glyph(p: &egui::Painter, kind: &str, c: egui::Pos2, col: Color32) {
+    let s = Stroke::new(1.8, col);
     let at = |x: f32, y: f32| c + vec2(x, y);
     let line = |a, b| p.line_segment([a, b], s);
     match kind {
@@ -27,7 +22,7 @@ pub fn icon(ui: &mut egui::Ui, kind: &str, tip: &str) -> egui::Response {
             line(at(0.0, -5.0), at(0.0, 9.0));
         }
         "note" => {
-            p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 18.0)), 2.0, s);
+            p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 18.0)), 0.0, s);
             for y in [-4.0, 0.0, 4.0] { line(at(-4.0, y), at(4.0, y)); }
         }
         "star" => {
@@ -41,30 +36,27 @@ pub fn icon(ui: &mut egui::Ui, kind: &str, tip: &str) -> egui::Response {
             p.add(Shape::line(vec![at(-10.0, 0.0), at(0.0, -9.0), at(10.0, 0.0)], s));
             p.add(Shape::line(vec![at(-7.0, -2.0), at(-7.0, 9.0), at(7.0, 9.0), at(7.0, -2.0)], s));
         }
-        "person" => {
-            p.circle_stroke(at(0.0, -4.0), 4.5, s);
-            p.add(Shape::line(vec![at(-8.0, 9.0), at(-6.0, 4.0), at(0.0, 2.5), at(6.0, 4.0), at(8.0, 9.0)], s));
+        "chart" => for (x, h) in [(-7.0, 8.0), (0.0, 17.0), (7.0, 12.0)] { p.rect_filled(Rect::from_min_max(at(x - 2.5, 9.0 - h), at(x + 2.5, 9.0)), 0.0, col); },
+        "open" => {
+            line(at(-8.0, 0.0), at(7.0, 0.0));
+            p.add(Shape::line(vec![at(1.0, -6.0), at(7.0, 0.0), at(1.0, 6.0)], s));
         }
-        "plus" => { line(at(-8.0, 0.0), at(8.0, 0.0)); line(at(0.0, -8.0), at(0.0, 8.0)); }
         "gear" => {
-            p.circle_stroke(c, 6.0, s);
-            p.circle_stroke(c, 2.0, s);
-            for i in 0..8 {
-                let v = egui::Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4);
-                line(c + v * 6.0, c + v * 10.0);
+            for (y, x) in [(-6.0, 4.0), (0.0, -4.0), (6.0, 2.0)] {
+                line(at(-9.0, y), at(9.0, y));
+                p.rect_filled(Rect::from_center_size(at(x, y), vec2(4.0, 6.0)), 0.0, col);
             }
         }
-        _ => for x in [-7.0, 0.0, 7.0] { p.circle_filled(at(x, 0.0), 2.0, col); },
+        _ => for x in [-7.0, 0.0, 7.0] { p.rect_filled(Rect::from_center_size(at(x, 0.0), vec2(4.0, 4.0)), 0.0, col); },
     }
-    resp.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 /// Trophy tile for achievements that have no picture of their own.
-fn placeholder(ui: &mut egui::Ui, has: bool) {
+pub fn placeholder(ui: &mut egui::Ui, has: bool) {
     let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
     let (fill, col) = if has { (Color32::from_rgb(40, 56, 120), Color32::WHITE) } else { (Color32::from_gray(34), Color32::from_gray(95)) };
     let (p, c, s) = (ui.painter(), r.center(), Stroke::new(2.0, col));
     let at = |x: f32, y: f32| c + vec2(x, y);
-    p.rect_filled(r, 6.0, fill);
+    p.rect_filled(r, 0.0, fill);
     p.add(Shape::line(vec![at(-8.0, -11.0), at(8.0, -11.0), at(6.0, -1.0), at(0.0, 3.0), at(-6.0, -1.0), at(-8.0, -11.0)], s));
     for x in [-1.0f32, 1.0] { p.add(Shape::line(vec![at(8.0 * x, -9.0), at(13.0 * x, -8.0), at(11.0 * x, -3.0), at(6.0 * x, -2.0)], s)); }
     p.line_segment([at(0.0, 3.0), at(0.0, 10.0)], s);
@@ -109,10 +101,10 @@ impl App {
     }
     pub fn settings_window(&mut self, ctx: &egui::Context) {
         let mut open = self.settings_open;
-        egui::Window::new("Settings").open(&mut open).resizable(false).show(ctx, |ui| {
+        theme::window(ctx, "Settings").open(&mut open).show(ctx, |ui| {
             for (key, label) in [("glow", "Glow on completed games"), ("shine", "Iridescent shine on completed games"),
                 ("exclude", "Difference effect on completed covers"), ("rarity", "Show rarity percentages"),
-                ("start_current", "Open currentGame when the app starts")] {
+                ("drift", "Moving cover on the Stats page"), ("motion", "Animated transitions"), ("start_current", "Open Now playing when the app starts")] {
                 let mut on = self.opt(key);
                 if ui.checkbox(&mut on, label).changed() {
                     self.d["settings"]["opt"][key] = json!(on);
@@ -125,52 +117,45 @@ impl App {
     pub fn tile(&mut self, ui: &mut egui::Ui, key: &str, folder: bool) {
         let ids = if folder { self.members(key) } else { vec![key.to_string()] };
         let (d, t) = self.count(&ids);
-        let (r, resp) = ui.allocate_exact_size(vec2(150.0, 225.0), Sense::click());
-        if !ui.is_rect_visible(r) { return; }
-        ui.painter().rect_filled(r, 4.0, Color32::from_rgb(28, 31, 40));
+        // cover on top, name and progress always readable underneath
+        let (whole, resp) = ui.allocate_exact_size(vec2(160.0, 312.0), Sense::click());
+        if !ui.is_rect_visible(whole) { return; }
+        let title = if folder { key.to_string() } else { self.name(key) };
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, &title));
+        // lifts off its shadow under the pointer
+        let lift = theme::glide(ui.ctx(), egui::Id::new(("tile", folder, key)), resp.hovered() || resp.has_focus());
+        let whole = whole.translate(vec2(0.0, -5.0 * lift));
+        if lift > 0.0 { ui.painter().rect_filled(whole.translate(vec2(7.0, 7.0) * lift), 0.0, theme::SELECTED); }
+        let r = Rect::from_min_size(whole.min, vec2(whole.width(), 236.0));
+        let finished = t > 0 && d == t;
+        ui.painter().rect_filled(whole, 0.0, theme::SURFACE);
         let custom = folder.then(|| s(&self.prof()["folder_art"][key])).filter(|a| !a.is_empty());
-        let has_art = custom.or_else(|| ids.first().cloned()).is_some_and(|a| self.cover_art(ui, &a, r, t > 0 && d == t));
-        let hover = ui.ctx().animate_bool(resp.id, resp.hovered());
-        // folders and games without art always show their name
-        let show = if folder || !has_art { 1.0 } else { hover };
-        if show > 0.0 {
-            let mut m = Mesh::default();
-            let dark = Color32::from_black_alpha((240.0 * show) as u8);
-            for (p, c) in [(pos2(r.left(), r.top() + 60.0), Color32::TRANSPARENT), (pos2(r.right(), r.top() + 60.0), Color32::TRANSPARENT), (r.left_bottom(), dark), (r.right_bottom(), dark)] {
-                m.colored_vertex(p, c);
-            }
-            m.add_triangle(0, 1, 2);
-            m.add_triangle(1, 2, 3);
-            ui.painter().add(Shape::mesh(m));
-            let fran = if folder { Some(key.to_string()) } else { self.franchise(key) };
-            let title = if folder { key.to_string() } else { self.name(key) };
-            let mut job = fx::title_job("", &title, "", fran.as_deref(), self.hue(fran.as_deref()), 14.0);
-            job.wrap.max_width = r.width() - 16.0;
-            for x in &mut job.sections { x.format.color = x.format.color.gamma_multiply(show); }
-            let galley = ui.painter().layout_job(job);
-            ui.painter().galley(pos2(r.left() + 8.0, r.bottom() - 30.0 - galley.size().y), galley, Color32::WHITE);
-            let info = if folder { format!("{} complete", percent(d, t)) } else { format!("{d}/{t} · {}%", 100 * d / t.max(1)) };
-            ui.painter().text(pos2(r.left() + 8.0, r.bottom() - 14.0), Align2::LEFT_BOTTOM, info, FontId::proportional(12.0), Color32::from_white_alpha((200.0 * show) as u8));
-            ui.painter().rect_filled(Rect::from_min_size(pos2(r.left() + 8.0, r.bottom() - 9.0), vec2((r.width() - 16.0) * d as f32 / t.max(1) as f32, 3.0)), 2.0, fx::tone(d, t).gamma_multiply(show));
+        let has_art = custom.or_else(|| ids.first().cloned()).is_some_and(|a| self.cover_art(ui, &a, r, finished));
+        if !has_art {
+            ui.painter().rect_filled(r, 0.0, Color32::from_rgb(38, 38, 42));
+            let initial = title.chars().next().unwrap_or('?').to_uppercase().to_string();
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, initial, theme::brand(84.0), theme::LINE);
         }
-        if t > 0 && d == t {
-            let time = ui.input(|i| i.time) as f32;
-            if self.opt("shine") {
-                ui.painter().add(fx::iridescent(r, time, false));
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
-            }
-            if self.opt("glow") {
-                fx::glow(ui.painter(), r, ui.input(|i| i.time) as f32);
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
-            }
-        } else {
-            // games under way shimmer orange
-            if d > 0 && self.opt("shine") {
-                ui.painter().add(fx::iridescent(r, ui.input(|i| i.time) as f32, true));
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
-            }
-            let edge = if d > 0 { 0.6 + 0.4 * hover } else { hover };
-            ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, fx::ORANGE.gamma_multiply(edge)));
+        let time = ui.input(|i| i.time) as f32;
+        if self.opt("shine") && d > 0 {
+            ui.painter().add(fx::iridescent(r, time, !finished));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(if finished { 33 } else { 50 }));
+        }
+        let fran = if folder { Some(key.to_string()) } else { self.franchise(key) };
+        let mut job = fx::title_job("", &title, "", fran.as_deref(), self.hue(fran.as_deref()), 13.0);
+        job.wrap = egui::text::TextWrapping { max_width: whole.width() - 20.0, max_rows: 2, ..Default::default() };
+        let galley = ui.painter().layout_job(job);
+        let p = ui.painter();
+        p.galley(pos2(whole.left() + 10.0, r.bottom() + 5.0), galley, Color32::WHITE);
+        let base = whole.bottom() - 12.0;
+        let info = if t > 0 { format!("{d}/{t}") } else { "No achievements".into() };
+        p.text(pos2(whole.left() + 10.0, base), Align2::LEFT_BOTTOM, info, FontId::proportional(13.0), theme::MUTED);
+        if t > 0 { p.text(pos2(whole.right() - 10.0, base), Align2::RIGHT_BOTTOM, percent(d, t), theme::brand(12.0), if d > 0 { fx::tone(d, t) } else { theme::MUTED }); }
+        theme::paint_bar(p, Rect::from_min_max(pos2(whole.left(), whole.bottom() - 7.0), whole.right_bottom()), d as f32 / t.max(1) as f32 * theme::grow(ui.ctx()), fx::tone(d, t));
+        p.rect_stroke(whole, 0.0, theme::edge(theme::mix(theme::LINE, theme::INK, lift)));
+        if finished && self.opt("glow") {
+            fx::glow(p, whole, time);
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
         }
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.clicked() {
@@ -191,55 +176,90 @@ impl App {
             ui.close_menu();
             self.forget_folder_art(ui.ctx(), key);
         }
-        if ui.button("Delete folder").clicked() {
-            self.forget_folder_art(ui.ctx(), key);
-            if let Some(m) = self.prof_mut()["folders"].as_object_mut() { m.retain(|k, _| k != key); }
-            self.folder = None;
-            self.save();
+        if ui.button("Delete folder...").clicked() {
+            self.confirm = Some(Confirm::Folder(key.into()));
             ui.close_menu();
         }
     }
-    fn add_custom_file(&mut self, ctx: &egui::Context, id: &str) {
-        let Some(p) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() else { return };
-        let Some((_, mut new)) = fs::read_to_string(&p).ok().and_then(|t| extra::parse(&t, "custom")) else {
-            self.status = "That file has no achievements I can read (see example.json).".into();
-            return;
+    /// Asks before anything that loses work.
+    pub fn confirm_window(&mut self, ctx: &egui::Context) {
+        let (head, text, yes) = match &self.confirm {
+            Some(Confirm::Game(id)) => {
+                let (d, _) = self.count(std::slice::from_ref(id));
+                (format!("Remove {}?", self.name(id)), format!("Your progress in this profile ({d} unlocked) and its notes will be deleted."), "Remove game")
+            }
+            Some(Confirm::Folder(f)) => (format!("Delete {f}?"), "The games stay in your library.".into(), "Delete folder"),
+            Some(Confirm::Imported(id)) => {
+                let n = self.imported_count(id);
+                let left = self.d["games"][id]["achievements"].as_array().map_or(0, |a| a.len()) - n;
+                let rest = if left > 0 { format!(" The {left} from Steam stay.") } else { String::new() };
+                (format!("Delete {n} imported achievements?"), format!("They are removed from {} in every profile.{rest} Your ticks come back if you import the same ones again.", self.name(id)), "Delete them")
+            }
+            None => return,
         };
-        extra::load_icons(&mut new, &p, ctx);
-        for a in &mut new { a["id"] = json!(format!("custom-{}", s(&a["name"]))); }
-        if let Some(all) = self.d["games"][id]["achievements"].as_array_mut() { extra::merge(all, new); }
-        self.save();
+        let (mut keep, mut go) = (false, false);
+        egui::Window::new(head).id(egui::Id::new("confirm")).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+            .collapsible(false).resizable(false).default_width(380.0).show(ctx, |ui| {
+                ui.add(egui::Label::new(text).wrap(true));
+                ui.add_space(8.0);
+                ui.horizontal(|ui| { keep = ui.button("Cancel").clicked(); go = ui.add(theme::danger(yes)).clicked(); });
+            });
+        if keep { self.confirm = None; }
+        if !go { return; }
+        match self.confirm.take() {
+            Some(Confirm::Game(id)) => {
+                if let Some(m) = self.prof_mut()["games"].as_object_mut() { m.retain(|k, _| k != &id); }
+                self.game = None;
+                self.save();
+                self.forget_cover(ctx, &id);
+            }
+            Some(Confirm::Folder(key)) => {
+                self.forget_folder_art(ctx, &key);
+                if let Some(m) = self.prof_mut()["folders"].as_object_mut() { m.retain(|k, _| *k != key); }
+                self.folder = None;
+                self.save();
+            }
+            Some(Confirm::Imported(id)) => {
+                self.delete_imported(&id);
+                self.status = "Imported achievements deleted".into();
+            }
+            None => {}
+        }
     }
     pub fn game_view(&mut self, ui: &mut egui::Ui, id: String) {
         let (d, t) = self.count(std::slice::from_ref(&id));
         let all = self.d["games"][&id]["achievements"].as_array().cloned().unwrap_or_default();
         let who = self.who();
         let undo = self.undo.as_ref().filter(|u| u.0 == who && u.1 == id).map(|u| u.2.clone());
-        if !self.being && ui.add(egui::Button::new("← Library").frame(false)).clicked() { self.game = None; }
-        panel().show(ui, |ui| {
+        if !self.being && ui.button("← Library").clicked() { self.game = None; }
+        theme::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(60.0, 90.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(vec2(96.0, 144.0), Sense::hover());
+                ui.painter().rect_filled(r, 0.0, Color32::from_rgb(38, 38, 42));
                 self.cover_art(ui, &id, r, t > 0 && d == t);
                 ui.vertical(|ui| {
-                    ui.add(egui::Label::new(self.title(&id, "", 22.0)).wrap(true));
-                    ui.add(egui::ProgressBar::new(d as f32 / t.max(1) as f32).desired_height(6.0).fill(fx::tone(d, t)));
-                    ui.label(RichText::new(format!("{d} of {t} · {}%", 100 * d / t.max(1))).weak());
-                    ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(self.title(&id, "", 26.0)).wrap(true));
+                    ui.label(theme::muted(format!("{d} of {t} unlocked   ·   {}", percent(d, t))));
+                    theme::bar(ui, ui.available_width(), 10.0, d, t);
+                    ui.horizontal_wrapped(|ui| {
                         let name = self.name(&id);
-                        if icon(ui, "globe", "MapGenie map").clicked() { stats::open_map(ui, &name); }
-                        if icon(ui, "book", "Achievement guide").clicked() { stats::open_guide(ui, &id, &name); }
-                        if icon(ui, "note", "Notes and counters").clicked() { self.notes = Some(id.clone()); }
+                        if theme::action(ui, "globe", "Map", false, false).on_hover_text("Look for a MapGenie map").clicked() { stats::open_map(ui, &name); }
+                        if theme::action(ui, "book", "Guide", false, false).on_hover_text("Look for an achievement guide").clicked() { stats::open_guide(ui, &id, &name); }
+                        if theme::action(ui, "note", "Notes", false, false).on_hover_text("Notes and counters").clicked() { self.notes = Some(id.clone()); }
                         let on = self.grinding().as_deref() == Some(id.as_str());
-                        if icon(ui, "star", if on { "Remove from currentGame" } else { "Set as currentGame" }).clicked() {
+                        if theme::action(ui, "star", "Now playing", on, false).on_hover_text(if on { "Remove from Now playing" } else { "Set as Now playing" }).clicked() {
                             self.set_grinding((!on).then(|| id.clone()));
                             self.being = !on;
                         }
-                        let more = icon(ui, "more", "More");
+                        let more = theme::action(ui, "more", "More", false, false);
                         let pop = ui.make_persistent_id("game-more");
                         if more.clicked() { ui.memory_mut(|m| m.toggle_popup(pop)); }
                         egui::popup_below_widget(ui, pop, &more, |ui| {
-                            ui.set_min_width(220.0);
-                            if ui.button("Add custom achievements (JSON)").clicked() { self.add_custom_file(ui.ctx(), &id); }
+                            ui.set_min_width(260.0);
+                            if ui.button("Import achievements...").clicked() { self.open_link(&id); }
+                            if self.imported_count(&id) > 0 && ui.button("Delete imported...").clicked() { self.confirm = Some(Confirm::Imported(id.clone())); }
+                            if self.imported_count(&id) > 0 && self.lacks_rarity(&id) && ui.button("Find rarity").on_hover_text("Uses the same game on Steam, if there is one").clicked() { self.find_rarity(ui.ctx(), &id, true); }
                             if ui.button(if undo.is_some() { "Undo unlock all" } else { "Unlock all" }).clicked() {
                                 if let Some(done) = self.prof_mut()["games"][&id]["done"].as_object_mut() {
                                     if let Some(added) = &undo {
@@ -258,12 +278,7 @@ impl App {
                             }
                             if ui.button("Change picture").clicked() { self.change_cover(ui.ctx(), &id); }
                             if ui.button("Reset picture").clicked() { self.reset_cover(ui.ctx(), &id); }
-                            if ui.button("Remove game").clicked() {
-                                if let Some(m) = self.prof_mut()["games"].as_object_mut() { m.retain(|k, _| k != &id); }
-                                self.game = None;
-                                self.save();
-                                self.forget_cover(ui.ctx(), &id);
-                            }
+                            if ui.button("Remove game...").clicked() { self.confirm = Some(Confirm::Game(id.clone())); }
                         });
                     });
                 });
@@ -271,25 +286,36 @@ impl App {
         });
         ui.add_space(8.0);
         if all.is_empty() {
-            ui.label("This game has no Steam achievements.");
-            if ui.add(egui::Button::new(RichText::new("Find them on TrueAchievements").color(Color32::BLACK)).fill(fx::ORANGE)).clicked() {
-                stats::open_true(ui, &self.name(&id));
-            }
+            theme::empty(ui, "No achievements yet", "Import the list from Xbox, TrueTrophies, Steam or a JSON file.");
+            ui.horizontal(|ui| {
+                if ui.add(theme::primary("Import achievements")).clicked() { self.open_link(&id); }
+                if ui.button("Find them on TrueTrophies").clicked() { stats::open_true(ui, &self.name(&id)); }
+            });
             return;
         }
         ui.horizontal(|ui| {
             for (i, n) in ["All", "Locked", "Unlocked"].iter().enumerate() {
-                if ui.selectable_label(self.filter == i, *n).clicked() { self.filter = i; }
+                if ui.add(egui::SelectableLabel::new(self.filter == i, *n)).clicked() { self.filter = i; }
             }
             self.search_box(ui);
         });
+        theme::appear(ui, "list", &self.filter.to_string());
         let q = self.find.to_lowercase();
         let done = self.prof()["games"][&id]["done"].clone();
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| for a in &all {
+        let shown: Vec<_> = all.iter().filter(|a| {
+            let has = done.get(s(&a["id"])).is_some();
+            (self.filter == 0 || (self.filter == 2) == has) && s(&a["name"]).to_lowercase().contains(&q)
+        }).collect();
+        if shown.is_empty() {
+            let (head, hint) = if !q.is_empty() { ("Nothing found", "No achievement matches your search.") }
+                else if self.filter == 1 { ("All done", "Every achievement of this game is unlocked.") } else { ("Nothing unlocked yet", "Tick an achievement to unlock it.") };
+            return theme::empty(ui, head, hint);
+        }
+        egui::ScrollArea::vertical().id_source(("achievements", &id)).auto_shrink([false, false]).show(ui, |ui| for a in shown {
             let aid = s(&a["id"]);
             let mut has = done.get(&aid).is_some();
-            if (self.filter != 0 && (self.filter == 2) != has) || !s(&a["name"]).to_lowercase().contains(&q) { continue; }
-            panel().inner_margin(10.0).show(ui, |ui| {
+            let lit = theme::glide(ui.ctx(), egui::Id::new(("tick", &id, &aid)), has);
+            let card = theme::card().inner_margin(10.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     if ui.checkbox(&mut has, "").changed() {
@@ -300,28 +326,30 @@ impl App {
                     }
                     let p = icon_file(&s(&a["icon"]));
                     if p.exists() {
-                        let tint = if has { Color32::WHITE } else { Color32::from_gray(90) };
-                        ui.add(egui::Image::new(format!("file://{}", p.display())).fit_to_exact_size(vec2(44.0, 44.0)).rounding(6.0).tint(tint));
+                        let tint = theme::mix(Color32::from_gray(90), Color32::WHITE, lit);
+                        ui.add(egui::Image::new(format!("file://{}", p.display())).fit_to_exact_size(vec2(44.0, 44.0)).tint(tint));
                     } else {
                         placeholder(ui, has);
                     }
                     ui.vertical(|ui| {
                         ui.set_max_width((ui.available_width() - 80.0).max(100.0));
-                        ui.label(RichText::new(s(&a["name"])).strong());
-                        ui.label(RichText::new(s(&a["desc"])).weak());
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.label(theme::title(s(&a["name"]), 14.0));
+                        ui.label(theme::muted(s(&a["desc"])));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if aid.starts_with("custom-") || aid.starts_with("j-") {
+                        if extra::is_imported(&id, &aid) {
                             ui.menu_button("⋯", |ui| if ui.button("Remove achievement").clicked() {
                                 if let Some(list) = self.d["games"][&id]["achievements"].as_array_mut() { list.retain(|x| s(&x["id"]) != aid); }
                                 self.save();
                                 ui.close_menu();
                             });
                         }
-                        if let Some(pc) = a["percent"].as_f64().filter(|_| self.opt("rarity")) { ui.label(RichText::new(format!("{pc:.1}%")).weak()); }
+                        if let Some((share, whose)) = rarity(a).filter(|_| self.opt("rarity")) { ui.label(theme::muted(share)).on_hover_text(whose); }
                     });
                 });
-            });
+            }).response.rect;
+            if lit > 0.0 { ui.painter().rect_filled(Rect::from_min_size(card.min, vec2(6.0 * lit, card.height())), 0.0, BLUE); }
         });
     }
     pub fn notes_window(&mut self, ctx: &egui::Context) {
@@ -329,23 +357,23 @@ impl App {
         let mut note = s(&self.prof()["games"][&id]["note"]);
         let mut counters = self.prof()["games"][&id]["counters"].as_array().cloned().unwrap_or_default();
         let (mut open, mut changed) = (true, false);
-        egui::Window::new(format!("Notes · {}", self.name(&id))).id(egui::Id::new("notes")).open(&mut open).default_width(380.0).show(ctx, |ui| {
+        theme::window(ctx, format!("Notes · {}", self.name(&id))).id(egui::Id::new("notes")).open(&mut open).default_width(440.0).show(ctx, |ui| {
             changed |= ui.add(egui::TextEdit::multiline(&mut note).desired_rows(8).desired_width(f32::INFINITY).hint_text("Write anything...")).changed();
             let mut gone = None;
             for (i, c) in counters.iter_mut().enumerate() {
                 let mut label = s(&c["name"]);
                 let (mut n, mut goal) = (c["n"].as_u64().unwrap_or(0), c["goal"].as_u64().unwrap_or(10));
-                panel().inner_margin(8.0).show(ui, |ui| {
+                theme::card().inner_margin(8.0).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        changed |= ui.add(egui::TextEdit::singleline(&mut label).hint_text("Counter name").desired_width(150.0)).changed();
+                        changed |= ui.add(theme::field(&mut label).hint_text("Counter name").desired_width(150.0)).changed();
                         if ui.button("−").clicked() { n = n.saturating_sub(1); changed = true; }
                         changed |= ui.add(egui::DragValue::new(&mut n)).changed();
                         if ui.button("+").clicked() { n += 1; changed = true; }
                         ui.label("/");
                         changed |= ui.add(egui::DragValue::new(&mut goal).clamp_range(1..=10_000_000u64)).changed();
-                        if ui.button("✕").clicked() { gone = Some(i); }
+                        if ui.button("×").on_hover_text("Remove this counter").clicked() { gone = Some(i); }
                     });
-                    ui.add(egui::ProgressBar::new(n as f32 / goal.max(1) as f32).desired_height(5.0).fill(BLUE));
+                    theme::bar(ui, ui.available_width(), 8.0, n as usize, goal as usize);
                 });
                 *c = json!({"name": label, "n": n, "goal": goal});
             }
@@ -386,7 +414,7 @@ impl App {
         let file = cover_file(art);
         ctx.forget_image(&format!("file://{}", file.display()));
         self.excluded.remove(art);
-        self.banner = None;
+        self.excluded.remove(&format!("soft {art}"));
         let _ = fs::remove_file(file);
     }
     pub fn forget_cover(&mut self, ctx: &egui::Context, id: &str) {
@@ -427,98 +455,65 @@ impl App {
     }
 }
 
-/// Banner: art on the right half, black fade, and the warm shader applied with a real
-/// Difference blend. It is computed per pixel at low resolution because egui has no blend modes.
-pub fn banner(art: Option<&image::RgbaImage>, size: egui::Vec2, t: f32, shine: bool) -> egui::ColorImage {
-    let r = Rect::from_min_size(pos2(0.0, 0.0), size);
-    let w = (r.width() as usize).clamp(200, 1280);
-    let h = ((w as f32 * r.height() / r.width()) as usize).max(20);
-    let mut px = Vec::with_capacity(w * h);
-    for y in 0..h {
-        for x in 0..w {
-            let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
-            // 0 on the black side, 1 on the far right
-            let k = ((u - 0.42) / 0.45).clamp(0.0, 1.0);
-            let fade = k * k * (3.0 - 2.0 * k);
-            let mut base = [13.0, 14.0, 20.0];
-            if let Some(img) = art.filter(|_| u >= 0.5) {
-                let (iw, ih) = (img.width() as f32, img.height() as f32);
-                let scale = (r.width() * 0.5 / iw).max(r.height() / ih);
-                let sx = (iw / 2.0 + (u - 0.75) * r.width() / scale).clamp(0.0, iw - 1.0);
-                let sy = (ih * 0.35 + (v - 0.5) * r.height() / scale).clamp(0.0, ih - 1.0);
-                // blend the four nearest pixels so enlarged art stays smooth
-                let (x0, y0) = (sx as u32, sy as u32);
-                let (x1, y1) = ((x0 + 1).min(img.width() - 1), (y0 + 1).min(img.height() - 1));
-                let (fx_, fy) = (sx.fract(), sy.fract());
-                for n in 0..3 {
-                    let at = |x, y| img.get_pixel(x, y)[n] as f32;
-                    let top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * fx_;
-                    let low = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * fx_;
-                    base[n] += (top + (low - top) * fy - base[n]) * fade;
-                }
-            }
-            let mut out = base;
-            if shine && fade > 0.0 {
-                // the end of the loop fades into its own start, so there is no jump
-                let snap = |a: f32| (a / BANNER_PIXEL).floor() * BANNER_PIXEL + BANNER_PIXEL / 2.0;
-                let at = vec2(snap(u * r.width()), snap(v * r.height())) / 70.0;
-                let (now_, before) = (fx::shade(at, t, true).0, fx::shade(at, t - LOOP, true).0);
-                let top: [f32; 3] = std::array::from_fn(|n| now_[n] + (before[n] - now_[n]) * t / LOOP);
-                // Difference at the same strength as before
-                for n in 0..3 { out[n] = base[n] + 0.85 * fade * ((base[n] - top[n]).abs() - base[n]); }
-            }
-            px.push(Color32::from_rgb(out[0] as u8, out[1] as u8, out[2] as u8));
+impl App {
+    /// The cover of the game being played, slightly blurred, drifting slowly and melting into the background on its left.
+    pub fn banner(&mut self, ui: &egui::Ui, area: Rect) {
+        let Some(id) = self.grinding() else { return };
+        let file = cover_file(&id);
+        if !file.exists() { return; }
+        let key = format!("soft {id}");
+        if !self.excluded.contains_key(&key) {
+            let Some(img) = fs::read(&file).ok().and_then(|b| image::load_from_memory(&b).ok()) else { return };
+            // always the same size first, so every cover is blurred alike
+            let img = img.thumbnail(320, 480).blur(2.2).into_rgba8();
+            let color = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
+            self.excluded.insert(key.clone(), ui.ctx().load_texture(&key, color, Default::default()));
         }
+        let texture = &self.excluded[&key];
+        let size = texture.size_vec2();
+        let art = Rect::from_min_max(pos2(area.left() + area.width() * 0.28, area.top()), area.max);
+        // part of the picture that is visible, never stretched
+        let tall = art.height() / art.width() * size.x / size.y;
+        let part = vec2(1.0, tall) * (0.92 / tall.max(1.0));
+        let moving = self.opt("drift");
+        let t = if moving { ui.input(|i| i.time) as f32 } else { 0.0 };
+        let sway = |seconds: f32| (t * std::f32::consts::TAU / seconds).sin();
+        let x = 0.5 + (1.0 - part.x) / 2.0 * sway(70.0);
+        let y = (0.42 + 0.18 * sway(100.0)).clamp(part.y / 2.0, 1.0 - part.y / 2.0);
+        let seen = Rect::from_center_size(pos2(x, y), part);
+        // text covers more of a narrow banner, so the picture steps back
+        let strongest = ((area.width() - 400.0) / 600.0).clamp(0.3, 0.95);
+        let mut m = egui::Mesh::with_texture(texture.id());
+        const STEPS: u32 = 64;
+        for i in 0..=STEPS {
+            let u = i as f32 / STEPS as f32;
+            let k = (u / 0.85).min(1.0);
+            let fade = k * k * k * (k * (k * 6.0 - 15.0) + 10.0);
+            let color = Color32::from_rgba_premultiplied(255, 255, 255, 255).gamma_multiply(strongest * fade);
+            for v in [0.0, 1.0] {
+                m.vertices.push(egui::epaint::Vertex { pos: art.lerp_inside(vec2(u, v)), uv: seen.lerp_inside(vec2(u, v)), color });
+            }
+            if i < STEPS {
+                m.add_triangle(2 * i, 2 * i + 1, 2 * i + 2);
+                m.add_triangle(2 * i + 1, 2 * i + 2, 2 * i + 3);
+            }
+        }
+        ui.painter().add(Shape::mesh(m));
+        if moving { ui.ctx().request_repaint_after(std::time::Duration::from_millis(33)); }
     }
-    egui::ColorImage { size: [w, h], pixels: px }
 }
 
+/// How rare an achievement is, and whose players that counts. TrueTrophies gives whole numbers only.
+pub fn rarity(a: &Value) -> Option<(String, String)> {
+    let p = a["percent"].as_f64()?;
+    Some(match a["percent_from"].as_str() {
+        Some("Steam") => (format!("{p:.1}%"), "of the players on Steam".into()),
+        Some(site) => (if p < 1.0 { "<1%".into() } else { format!("{p:.0}%") }, format!("of the {site} members who track this game")),
+        None => (format!("{p:.1}%"), "of the players on Steam".into()),
+    })
+}
 /// Share of achievements; small values keep a decimal so progress never reads as zero.
 pub fn percent(done: usize, total: usize) -> String {
     let p = 100.0 * done as f32 / total.max(1) as f32;
     if done > 0 && p < 10.0 { format!("{p:.1}%") } else { format!("{}%", p as u32) }
-}
-
-/// The banner is large, so its shader blocks are three times the size of the covers' ones.
-const BANNER_PIXEL: f32 = 3.0 * fx::PIXEL;
-const LOOP: f32 = 6.0;
-const FPS: f32 = 15.0;
-
-/// The banner animation, rendered once in the background and then only played back.
-pub struct Banner { key: (String, u32, bool), rx: mpsc::Receiver<egui::ColorImage>, frames: Vec<egui::TextureHandle> }
-
-impl App {
-    pub fn play_banner(&mut self, ui: &mut egui::Ui, area: Rect) {
-        let shine = self.opt("shine");
-        let id = self.grinding().unwrap_or_default();
-        let key = (id, (area.width() / 100.0).round() as u32, shine);
-        // wait for a window resize to finish before rendering again
-        let stale = self.banner.as_ref().map_or(true, |b| b.key != key && !ui.input(|i| i.pointer.any_down()));
-        if stale {
-            let (tx, rx) = mpsc::channel();
-            let (file, size, ctx) = (cover_file(&key.0), area.size(), ui.ctx().clone());
-            thread::spawn(move || {
-                let art = fs::read(file).ok().and_then(|b| image::load_from_memory(&b).ok()).map(|i| i.into_rgba8());
-                let count = if shine { (LOOP * FPS) as usize } else { 1 };
-                for n in 0..count {
-                    if tx.send(banner(art.as_ref(), size, n as f32 / FPS, shine)).is_err() { break; }
-                    ctx.request_repaint();
-                }
-            });
-            self.banner = Some(Banner { key, rx, frames: vec![] });
-        }
-        let Some(b) = &mut self.banner else { return };
-        // a few uploads per frame keeps scrolling smooth while the loop is being made
-        for img in b.rx.try_iter().take(3) {
-            b.frames.push(ui.ctx().load_texture("banner", img, egui::TextureOptions::NEAREST));
-        }
-        if b.frames.is_empty() {
-            ui.painter().rect_filled(area, 0.0, Color32::from_rgb(13, 14, 20));
-            return;
-        }
-        let ready = b.frames.len() == (LOOP * FPS) as usize;
-        let n = if ready { (ui.input(|i| i.time) * FPS as f64) as usize % b.frames.len() } else { 0 };
-        ui.painter().image(b.frames[n].id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        if shine { ui.ctx().request_repaint_after(std::time::Duration::from_secs_f32(1.0 / FPS)); }
-    }
 }

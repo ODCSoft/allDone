@@ -8,7 +8,7 @@ pub fn open_guide(ui: &egui::Ui, id: &str, name: &str) {
     open(ui, if id.parse::<u64>().is_ok() { format!("https://steamcommunity.com/app/{id}/guides/?searchText=achievement") }
         else { format!("https://duckduckgo.com/?q={}", enc(&format!("{name} achievement guide"))) });
 }
-pub fn open_true(ui: &egui::Ui, name: &str) { open(ui, format!("https://www.trueachievements.com/searchresults.aspx?search={}", enc(name))); }
+pub fn open_true(ui: &egui::Ui, name: &str) { open(ui, if name.is_empty() { "https://www.truetrophies.com/".into() } else { format!("https://www.truetrophies.com/searchresults.aspx?search={}", enc(name)) }); }
 /// (year, month) of a Unix time, in UTC.
 fn month(ts: f64) -> (i64, i64) {
     let z = (ts / 86400.0) as i64 + 719468;
@@ -19,11 +19,12 @@ fn month(ts: f64) -> (i64, i64) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (yoe + z.div_euclid(146097) * 400 + i64::from(m <= 2), m)
 }
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(12.0);
-    view::panel().show(ui, |ui| {
+    theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(title).size(17.0).strong());
+        ui.label(theme::title(title, 17.0));
         ui.add_space(6.0);
         body(ui);
     });
@@ -37,50 +38,57 @@ fn line(ui: &mut egui::Ui, art: &str, size: egui::Vec2, title: egui::text::Layou
         ui.vertical(|ui| {
             ui.add(egui::Label::new(title).truncate(true));
             ui.horizontal(|ui| {
-                let ink = if d == t && t > 0 { Color32::WHITE } else { Color32::BLACK };
-                egui::Frame::none().fill(fx::tone(d, t)).rounding(8.0).inner_margin(egui::Margin::symmetric(8.0, 2.0))
-                    .show(ui, |ui| ui.label(RichText::new(text).color(ink).strong()));
-                ui.add(egui::ProgressBar::new(d as f32 / t.max(1) as f32).desired_height(8.0).fill(fx::tone(d, t)));
+                theme::tag(ui, &text, fx::tone(d, t));
+                theme::bar(ui, ui.available_width(), 10.0, d, t);
             });
         });
     });
 }
 impl App {
+    /// Unlocked achievements of this profile, rarest first: (share of players, game, achievement).
+    fn rarest(&self) -> Vec<(f64, String, &Value)> {
+        let mut all: Vec<_> = self.mine().into_iter().flat_map(|id| {
+            let done = &self.prof()["games"][&id]["done"];
+            self.d["games"][&id]["achievements"].as_array().into_iter().flatten()
+                .filter(|a| done.get(s(&a["id"])).is_some())
+                .filter_map(|a| Some((a["percent"].as_f64()?, id.clone(), a))).collect::<Vec<_>>()
+        }).collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all
+    }
     pub fn stats_page(&mut self, ui: &mut egui::Ui) {
         let mine = self.mine();
         let counts: Vec<(String, usize, usize)> = mine.iter().map(|i| { let (d, t) = self.count(std::slice::from_ref(i)); (i.clone(), d, t) }).collect();
         let (done, total) = self.count(&mine);
         let complete = counts.iter().filter(|c| c.2 > 0 && c.1 == c.2).count();
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_source("stats").auto_shrink([false, false]).show(ui, |ui| {
             let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 220.0), Sense::hover());
             let current = self.grinding();
-            self.play_banner(ui, area);
+            self.banner(ui, area);
             let p = ui.painter();
-            let centre = area.left_center() + vec2(100.0, 0.0);
             let share = done as f32 / total.max(1) as f32;
-            let arc = |to: f32| (0..=(to * 90.0) as usize).map(|i| centre + 66.0 * egui::Vec2::angled(i as f32 / 90.0 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2)).collect::<Vec<_>>();
-            p.add(egui::Shape::line(arc(1.0), egui::Stroke::new(12.0, Color32::from_gray(50))));
-            p.add(egui::Shape::line(arc(share), egui::Stroke::new(12.0, fx::BLUE)));
-            let text = |at, anchor, t: String, size| { p.text(at, anchor, t, egui::FontId::proportional(size), Color32::WHITE); };
-            text(centre, egui::Align2::CENTER_CENTER, format!("{:.0}%", share * 100.0), 30.0);
-            p.text(area.left_top() + vec2(200.0, 40.0), egui::Align2::LEFT_TOP, self.who(), egui::FontId::new(48.0, egui::FontFamily::Name("brand".into())), Color32::WHITE);
+            theme::paint_bar(p, egui::Rect::from_min_size(area.left_bottom() - vec2(0.0, 12.0), vec2(area.width(), 12.0)), share * theme::grow(ui.ctx()), fx::tone(done, total));
+            let text = |at, anchor, t: String, size| { p.text(at, anchor, t, theme::brand(size), Color32::WHITE); };
+            let big = p.text(area.left_top() + vec2(20.0, 14.0), egui::Align2::LEFT_TOP, view::percent(done, total), theme::brand(76.0), Color32::WHITE);
+            text(egui::pos2(big.right() + 28.0, area.top() + 22.0), egui::Align2::LEFT_TOP, self.who(), 40.0);
             for (i, (value, label)) in [(mine.len(), "games"), (complete, "completed"), (done, "unlocked"), (total - done, "to go")].into_iter().enumerate() {
-                let at = area.left_bottom() + vec2(200.0 + 105.0 * i as f32, -55.0);
-                text(at, egui::Align2::LEFT_CENTER, value.to_string(), 22.0);
-                text(at + vec2(0.0, 22.0), egui::Align2::LEFT_CENTER, label.to_string(), 13.0);
+                let at = area.left_bottom() + vec2(22.0 + 115.0 * i as f32, -66.0);
+                text(at, egui::Align2::LEFT_CENTER, value.to_string(), 24.0);
+                text(at + vec2(0.0, 22.0), egui::Align2::LEFT_CENTER, label.to_string(), 12.0);
             }
-            section(ui, "▶  Currently doing", |ui| match current.clone() {
+            section(ui, "Now playing", |ui| match current.clone() {
                 Some(id) => {
                     let (d, t) = self.count(std::slice::from_ref(&id));
                     line(ui, &id, vec2(180.0, 110.0), self.title(&id, "", 18.0), d, t, format!("{d}/{t}"));
-                    if ui.button("Open current game").clicked() { self.being = true; self.stats = false; }
+                    if theme::action(ui, "open", "Open", false, false).clicked() { self.being = true; self.stats = false; }
                 }
-                None => { ui.label("No currentGame chosen."); }
+                None => { ui.label(theme::muted("Pick a game and press Now playing on its page to follow it here.")); }
             });
             let (y, m) = month(now());
             let mut per = [0usize; 12];
             for id in &mine {
-                for ts in self.prof()["games"][id]["done"].as_object().into_iter().flat_map(|o| o.values()).filter_map(Value::as_f64) {
+                let done = &self.prof()["games"][id]["done"];
+                for ts in self.d["games"][id]["achievements"].as_array().into_iter().flatten().filter_map(|a| done[s(&a["id"])].as_f64()) {
                     let (yy, mm) = month(ts);
                     let ago = (y - yy) * 12 + m - mm;
                     if (0..12).contains(&ago) { per[11 - ago as usize] += 1; }
@@ -88,19 +96,40 @@ impl App {
             }
             section(ui, "Unlocked per month (last 12)", |ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 150.0), Sense::hover());
-                let (w, top) = (r.width() / 12.0, per.iter().copied().max().unwrap_or(0).max(1) as f32);
+                let (w, top) = (r.width() / 12.0, per.iter().copied().max().unwrap_or(0).max(1) as f32 / theme::grow(ui.ctx()).max(0.001));
                 let base = r.bottom() - 22.0;
                 ui.painter().hline(r.x_range(), base, egui::Stroke::new(1.0, Color32::from_gray(60)));
                 for (i, n) in per.iter().enumerate() {
                     let x = r.left() + w * (i as f32 + 0.5);
                     let column = egui::Rect::from_min_max(egui::pos2(x - 24.0f32.min(w * 0.35), base - *n as f32 / top * 100.0), egui::pos2(x + 24.0f32.min(w * 0.35), base));
-                    ui.painter().rect_filled(column, 3.0, fx::BLUE);
+                    ui.painter().rect_filled(column, 0.0, fx::BLUE);
                     let font = egui::FontId::proportional(13.0);
-                    ui.painter().text(egui::pos2(x, r.bottom()), egui::Align2::CENTER_BOTTOM, ((m - 12 + i as i64).rem_euclid(12) + 1).to_string(), font.clone(), Color32::GRAY);
+                    ui.painter().text(egui::pos2(x, r.bottom()), egui::Align2::CENTER_BOTTOM, MONTHS[(m + i as i64).rem_euclid(12) as usize], font.clone(), theme::MUTED);
                     ui.painter().text(egui::pos2(x, column.top() - 2.0), egui::Align2::CENTER_BOTTOM, n.to_string(), font, Color32::WHITE);
                 }
             });
-            section(ui, "◎  Closest to 100%", |ui| {
+            section(ui, "Rarest achievements", |ui| {
+                let rare = self.rarest();
+                if rare.is_empty() { ui.label(theme::muted("Unlock achievements to see your rarest ones. Lists that do not say how rare they are cannot appear here.")); }
+                for (n, (_, id, a)) in rare.into_iter().take(10).enumerate() {
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(28.0, 44.0), Sense::hover());
+                        ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, n + 1, theme::brand(16.0), theme::MUTED);
+                        let icon = icon_file(&s(&a["icon"]));
+                        if icon.exists() { ui.add(egui::Image::new(format!("file://{}", icon.display())).fit_to_exact_size(vec2(44.0, 44.0))); } else { view::placeholder(ui, true); }
+                        let (share, whose) = view::rarity(a).unwrap_or_default();
+                        let (tag, hover) = ui.allocate_exact_size(vec2(64.0, 44.0), Sense::hover());
+                        hover.on_hover_text(whose);
+                        ui.painter().text(tag.center(), egui::Align2::CENTER_CENTER, share, theme::brand(16.0), fx::BLUE);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.add(egui::Label::new(theme::title(s(&a["name"]), 14.0)).truncate(true));
+                            ui.add(egui::Label::new(theme::muted(format!("{}   ·   {}", self.name(&id), s(&a["desc"])))).truncate(true));
+                        });
+                    });
+                }
+            });
+            section(ui, "Closest to 100%", |ui| {
                 let mut close: Vec<_> = counts.iter().filter(|c| c.1 < c.2).collect();
                 close.sort_by(|a, b| (b.1 * a.2).cmp(&(a.1 * b.2)));
                 for (id, d, t) in close.into_iter().take(5) {
@@ -115,5 +144,23 @@ impl App {
                 line(ui, &art, vec2(46.0, 34.0), fx::title_job("", &f, "", Some(&f), self.hue(Some(&f)), 14.0), d, t, view::percent(d, t));
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rarest_lists_only_unlocked_ones_in_order() {
+        let (tx, rx) = mpsc::channel();
+        let d = json!({"profile": "p", "profiles": {"p": {"games": {"1": {"done": {"a": 1.0, "b": 1.0, "d": 1.0}}}}},
+            "games": {"1": {"name": "G", "achievements": [{"id": "a", "percent": 40.0}, {"id": "b", "percent": 0.5}, {"id": "c", "percent": 0.1}, {"id": "d"}]}}});
+        let app = App::blank(d, tx, rx);
+        assert_eq!(app.rarest().iter().map(|r| s(&r.2["id"])).collect::<Vec<_>>(), ["b", "a"]);
+    }
+    #[test]
+    fn months_have_names() {
+        let (_, m) = month(1_798_200_000.0); // 25 December 2026
+        assert_eq!((MONTHS[(m + 11).rem_euclid(12) as usize], MONTHS[m.rem_euclid(12) as usize]), ("Dec", "Jan"));
     }
 }

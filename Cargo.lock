@@ -126,6 +126,7 @@ dependencies = [
 name = "allDone"
 version = "1.0.0"
 dependencies = [
+ "base64",
  "eframe",
  "egui_extras",
  "image",

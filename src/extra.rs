@@ -1,24 +1,9 @@
 //! Borderless window chrome, branding, and JSON import.
 use super::*;
-use egui::{CursorIcon, FontFamily, FontId, ResizeDirection as Dir, ViewportCommand as Cmd};
+use egui::{CursorIcon, ResizeDirection as Dir, ViewportCommand as Cmd};
 
-pub fn style(ctx: &egui::Context, mut v: egui::Visuals) {
-    let mut f = egui::FontDefinitions::default();
-    f.font_data.insert("poppins".into(), egui::FontData::from_static(include_bytes!("../assets/Poppins-SemiBold.ttf")));
-    f.families.insert(FontFamily::Name("brand".into()), vec!["poppins".into()]);
-    ctx.set_fonts(f);
-    let line = egui::Stroke::new(1.0, Color32::from_gray(45));
-    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
-        w.rounding = 2.0.into();
-        w.bg_stroke = line;
-    }
-    v.widgets.hovered.bg_stroke.color = Color32::from_rgb(79, 107, 255);
-    v.window_rounding = 4.0.into();
-    ctx.set_visuals(v);
-    ctx.style_mut(|s| s.spacing.button_padding = vec2(12.0, 6.0));
-}
 pub fn logo(ui: &mut egui::Ui) {
-    let font = FontId::new(24.0, FontFamily::Name("brand".into()));
+    let font = theme::brand(24.0);
     ui.spacing_mut().item_spacing.x = 0.0;
     ui.label(RichText::new("all").font(font.clone()).color(Color32::WHITE));
     ui.label(RichText::new("Done").font(font).color(Color32::from_rgb(91, 140, 255)));
@@ -43,7 +28,7 @@ pub fn window_buttons(ui: &mut egui::Ui, app: &mut App) {
             let (r, resp) = ui.allocate_exact_size(vec2(36.0, 30.0), Sense::click());
             if resp.hovered() {
                 let fill = if kind == 0 { Color32::from_rgb(196, 43, 28) } else { Color32::from_gray(40) };
-                ui.painter().rect_filled(r, 4.0, fill);
+                ui.painter().rect_filled(r, 0.0, fill);
             }
             let s = egui::Stroke::new(1.4, Color32::from_gray(220));
             let g = egui::Rect::from_center_size(r.center(), vec2(10.0, 10.0));
@@ -52,7 +37,7 @@ pub fn window_buttons(ui: &mut egui::Ui, app: &mut App) {
                     ui.painter().line_segment([g.left_top(), g.right_bottom()], s);
                     ui.painter().line_segment([g.right_top(), g.left_bottom()], s);
                 }
-                1 => { ui.painter().rect_stroke(g, 1.0, s); }
+                1 => { ui.painter().rect_stroke(g, 0.0, s); }
                 _ => { ui.painter().line_segment([g.left_center(), g.right_center()], s); }
             }
             if resp.clicked() {
@@ -125,7 +110,15 @@ impl App {
         }
     }
     pub fn import_window(&mut self, ctx: &egui::Context) {
-        if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone())) { self.json_import(&p, ctx); }
+        if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone())) {
+            // with an import window open, the file belongs there
+            if self.link.game().is_some() || (self.adding && self.link.source != 0) {
+                let found = link::read_file(&p, ctx);
+                self.linked(self.link.game(), found);
+            } else {
+                self.json_import(&p, ctx);
+            }
+        }
         let mut open = self.importing;
         egui::Window::new("Import").open(&mut open).show(ctx, |ui| {
             if ui.button("Choose a JSON file...").clicked() {
@@ -135,6 +128,21 @@ impl App {
             ui.label(&self.status);
         });
         self.importing = open;
+    }
+}
+
+/// Steam's own achievements are the only ones not imported.
+pub fn is_imported(game: &str, achievement: &str) -> bool {
+    game.parse::<u64>().is_err() || achievement.starts_with("custom-") || achievement.starts_with("j-")
+}
+impl App {
+    pub fn imported_count(&self, id: &str) -> usize {
+        self.d["games"][id]["achievements"].as_array().map_or(0, |a| a.iter().filter(|a| is_imported(id, &s(&a["id"]))).count())
+    }
+    /// Ticks stay in the save, so importing the right list again brings them back.
+    pub fn delete_imported(&mut self, id: &str) {
+        if let Some(a) = self.d["games"][id]["achievements"].as_array_mut() { a.retain(|a| !is_imported(id, &s(&a["id"]))); }
+        self.save();
     }
 }
 
@@ -160,11 +168,14 @@ pub fn load_icons(all: &mut [Value], json_file: &std::path::Path, ctx: &egui::Co
         ctx.request_repaint();
     });
 }
-/// Adds new achievements; ones already there only gain a missing icon, so ticks are untouched.
+/// Adds new achievements; ones already there only gain an icon or a rarity, so ticks are untouched.
 pub fn merge(all: &mut Vec<Value>, new: Vec<Value>) {
     for a in new {
         match all.iter_mut().find(|x| s(&x["name"]).eq_ignore_ascii_case(&s(&a["name"]))) {
-            Some(old) => if !s(&a["icon"]).is_empty() { old["icon"] = a["icon"].clone(); },
+            Some(old) => {
+                if !s(&a["icon"]).is_empty() { old["icon"] = a["icon"].clone(); }
+                if old["percent"].is_null() && !a["percent"].is_null() { for k in ["percent", "percent_from"] { old[k] = a[k].clone(); } }
+            }
             None => all.push(a),
         }
     }
