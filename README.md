@@ -12,7 +12,9 @@
 ![PlayStation](https://img.shields.io/badge/PlayStation-0070D1?style=for-the-badge&logo=playstation&logoColor=white)
 ![JSON import](https://img.shields.io/badge/JSON_import-6E5AE6?style=for-the-badge&logo=json&logoColor=white)
 
-[Why](#-why-i-made-this) · [Features](#-features) · [Importing](#-importing-achievements) · [Shortcuts](#-shortcuts) · [Roadmap](#-roadmap) · [Getting started](#-getting-started)
+[![Join the Discord](https://img.shields.io/badge/Join_the_Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/Gh3BxjeuQc)
+
+[Why](#-why-i-made-this) · [Features](#-features) · [Importing](#-importing-achievements) · [Shortcuts](#-shortcuts) · [Roadmap](#-roadmap) · [Community](#-community) · [Getting started](#-getting-started)
 
 </div>
 
@@ -139,6 +141,10 @@ Everything is saved on your PC, in `%APPDATA%\TheOdisee`. There is no account, a
 
 - [x] Import games from Xbox and PlayStation.
 - [ ] Import games without Steam achievements and automatically get their achievements from Xbox or PlayStation.
+
+## 💬 Community
+
+[Join the allDone Discord](https://discord.gg/Gh3BxjeuQc) to get help, report a bug, suggest a feature, share your JSON lists or show off a game you took to 100%.
 
 ## 🙏 Credits
 
