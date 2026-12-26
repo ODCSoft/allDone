@@ -2,7 +2,7 @@
 
 Fixes raise the last number (1.0.1), new features the middle one (1.1.0), and changes that break things the first one (2.0.0).
 
-## Unreleased (planned as 1.1.0)
+## 1.1.0 - 2026-12-26
 
 ### Added
 - Sort a game's achievements by name or rarity. The app remembers your choice.
