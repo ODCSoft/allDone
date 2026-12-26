@@ -15,7 +15,9 @@ fn noise(x: f32, y: f32) -> f32 {
 pub const ORANGE: Color32 = Color32::from_rgb(255, 170, 20);
 pub const BLUE: Color32 = Color32::from_rgb(91, 140, 255);
 /// Blue means finished, orange means still being completed.
-pub fn tone(done: usize, total: usize) -> Color32 { if total > 0 && done == total { BLUE } else { ORANGE } }
+pub fn tone(done: usize, total: usize) -> Color32 { look::look().tones[usize::from(total > 0 && done == total)] }
+/// The same, bright enough for a bar or a label with black text.
+pub fn fill(done: usize, total: usize) -> Color32 { look::look().fills[usize::from(total > 0 && done == total)] }
 /// Colour and strength of the finish at one point.
 pub fn shade(p: egui::Vec2, t: f32, warm: bool) -> ([f32; 3], f32) {
     let stops = if warm { [[255.0, 90.0, 0.0], [255.0, 180.0, 0.0], [255.0, 240.0, 90.0], [255.0, 130.0, 0.0], [255.0, 90.0, 0.0]] }
@@ -39,6 +41,21 @@ fn block(m: &mut Mesh, r: Rect, colour: Color32) {
 pub fn iridescent(r: Rect, t: f32, warm: bool) -> Shape {
     let r = r.shrink(1.0);
     let mut m = Mesh::default();
+    let round = look::look().tile;
+    if round > 8.0 {
+        // round glass: the colours melt into each other, and leave the top corners free
+        let (nx, ny) = ((r.width() / 12.0).ceil() as u32, (r.height() / 12.0).ceil() as u32);
+        for y in 0..=ny {
+            for x in 0..=nx {
+                let p = r.lerp_inside(vec2(x as f32 / nx as f32, y as f32 / ny as f32));
+                let (rgb, alpha) = shade((p - r.left_top()) / 70.0, t, warm);
+                let corner = y == 0 && (x == 0 || x == nx);
+                m.colored_vertex(p, Color32::from_rgb(rgb[0] as u8, rgb[1] as u8, rgb[2] as u8).gamma_multiply(if corner { 0.0 } else { alpha }));
+                if x > 0 && y > 0 { let n = y * (nx + 1) + x; m.add_triangle(n - nx - 2, n - nx - 1, n - 1); m.add_triangle(n - nx - 1, n - 1, n); }
+            }
+        }
+        return Shape::mesh(m);
+    }
     for y in 0..(r.height() / PIXEL).ceil() as u32 {
         for x in 0..(r.width() / PIXEL).ceil() as u32 {
             let min = r.left_top() + vec2(x as f32, y as f32) * PIXEL;
@@ -51,6 +68,7 @@ pub fn iridescent(r: Rect, t: f32, warm: bool) -> Shape {
 }
 /// Pixel glow: three rings of squares, with a bright run travelling around them.
 pub fn glow(p: &egui::Painter, r: Rect, t: f32) {
+    if !look::look().flat { return look::halo(p, r, t); }
     let size = 5.0;
     let pulse = 0.65 + 0.35 * (t * 2.2).sin();
     let mut m = Mesh::default();
@@ -89,7 +107,7 @@ fn matching(words: &[&str], franchise: &str) -> (usize, usize) {
     (0, t.iter().zip(&f).take_while(|(a, b)| a == b).count())
 }
 pub fn title_job(before: &str, title: &str, after: &str, franchise: Option<&str>, hue: Color32, size: f32) -> LayoutJob {
-    let white = Color32::from_rgb(241, 242, 245);
+    let white = theme::ink();
     let words: Vec<&str> = title.split_whitespace().collect();
     let (a, b) = franchise.map_or((0, 0), |f| matching(&words, f));
     let mut job = LayoutJob::default();
@@ -139,15 +157,15 @@ impl App {
     /// "hello, NAME !" with the name opening the profile window.
     pub fn greeting(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.label(RichText::new("!").size(16.0));
+        ui.label(RichText::new("!").size(16.0).color(look::look().bar_ink));
         ui.add_space(5.0);
-        let name = RichText::new(self.who()).size(16.0).strong().color(Color32::from_rgb(91, 140, 255));
+        let name = RichText::new(self.who()).size(16.0).strong().color(look::look().bar_accent);
         if ui.add(egui::Button::new(name).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.rename_to = self.who();
             self.profiles_open = true;
         }
         ui.add_space(6.0);
-        ui.label(RichText::new("hello,").size(16.0));
+        ui.label(RichText::new("hello,").size(16.0).color(look::look().bar_ink));
     }
     fn switch(&mut self, who: String) {
         self.d["profile"] = json!(who);
@@ -217,7 +235,7 @@ impl App {
             });
         }); }
         if !self.new_game.json.is_empty() {
-            theme::tag(ui, &format!("{} achievements ready", self.new_game.json.len()), fx::BLUE);
+            theme::tag(ui, &format!("{} achievements ready", self.new_game.json.len()), look::look().fills[1]);
             if !self.new_game.note.is_empty() { ui.add(egui::Label::new(theme::muted(&self.new_game.note)).wrap(true)); }
         }
         ui.add_space(6.0);

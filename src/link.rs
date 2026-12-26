@@ -255,7 +255,7 @@ impl App {
             }
         }
         if !self.link.error.is_empty() {
-            ui.add(egui::Label::new(RichText::new(&self.link.error).color(theme::RED)).wrap(true));
+            ui.add(egui::Label::new(RichText::new(&self.link.error).color(theme::red())).wrap(true));
         }
     }
     /// True when some achievements do not say how rare they are.

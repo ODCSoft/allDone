@@ -12,6 +12,7 @@ ureq = { version = "2", features = ["json"] }
 md5 = "0.7"
 base64 = "0.22"
 rfd = "0.14"
+raw-window-handle = "0.6"
 
 [profile.release]
 opt-level = 3

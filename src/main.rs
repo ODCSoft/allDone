@@ -2,7 +2,10 @@
 #![allow(non_snake_case)]
 mod extra;
 mod fx;
+mod glass;
+mod icon;
 mod link;
+mod look;
 mod stats;
 mod theme;
 mod view;
@@ -10,8 +13,6 @@ mod xbox;
 use eframe::egui::{self, vec2, Color32, RichText, Sense};
 use serde_json::{json, Map, Value};
 use std::{fs, path::PathBuf, sync::mpsc, thread};
-
-const HUES: [(u8, u8, u8); 7] = [(227,195,15),(91,140,255),(255,122,92),(56,189,248),(192,132,252),(251,146,60),(74,222,128)];
 
 fn dir() -> PathBuf { PathBuf::from(std::env::var("APPDATA").unwrap_or_else(|_| ".".into())).join("TheOdisee") }
 fn s(v: &Value) -> String { v.as_str().unwrap_or("").to_string() }
@@ -84,7 +85,6 @@ impl App {
     }
     fn new(cc: &eframe::CreationContext) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
-        theme::apply(&cc.egui_ctx);
         let _ = fs::create_dir_all(dir().join("icons"));
         let file = dir().join("data.json");
         // An unreadable save must never be replaced by an empty one.
@@ -98,6 +98,8 @@ impl App {
         if keys(&d["profiles"]).is_empty() { d["profiles"] = json!({"Default": {"games": {}}}); }
         if d["profiles"].get(s(&d["profile"])).is_none() { d["profile"] = json!(keys(&d["profiles"])[0]); }
         if let Some(m) = d["settings"].as_object_mut() { m.retain(|k, _| k != "xbl_key"); }
+        glass::prepare(cc);
+        look::choose(&cc.egui_ctx, &s(&d["settings"]["look"]));
         let (tx, rx) = mpsc::channel();
         let owned: Vec<String> = keys(&d["games"]).into_iter().filter(|i| keys(&d["profiles"]).iter().any(|p| d["profiles"][p]["games"].get(i).is_some())).collect();
         let (ids, t, ctx) = (owned, tx.clone(), cc.egui_ctx.clone());
@@ -133,11 +135,12 @@ impl App {
     }
     fn franchise(&self, id: &str) -> Option<String> { self.folders().into_iter().find(|f| self.members(f).iter().any(|i| i == id)) }
     fn hue(&self, f: Option<&str>) -> Color32 {
-        let Some(f) = f else { return Color32::from_rgb(241, 242, 245) };
-        let n = self.prof()["folder_hues"][f].as_u64().map(|n| n as usize)
-            .unwrap_or_else(|| keys(&self.prof()["folders"]).iter().position(|k| k == f).unwrap_or(0));
-        let (r, g, b) = HUES[n % HUES.len()];
-        Color32::from_rgb(r, g, b)
+        let hues = &look::look().hues;
+        f.map_or(theme::ink(), |f| hues[self.hue_index(f) % hues.len()])
+    }
+    fn hue_index(&self, f: &str) -> usize {
+        self.prof()["folder_hues"][f].as_u64().map(|n| n as usize)
+            .unwrap_or_else(|| keys(&self.prof()["folders"]).iter().position(|k| k == f).unwrap_or(0))
     }
     fn count(&self, ids: &[String]) -> (usize, usize) {
         ids.iter().fold((0, 0), |(d, t), i| {
@@ -206,7 +209,7 @@ impl App {
     fn row(&mut self, ui: &mut egui::Ui, group: &str, key: &str, mut job: egui::text::LayoutJob, fold: Option<f32>) -> bool {
         let ids = if group == "#" { self.members(key) } else { vec![key.to_string()] };
         let (d, t) = self.count(&ids);
-        let mark = job.sections.iter().map(|x| x.format.color).find(|c| *c != Color32::from_rgb(241, 242, 245)).unwrap_or(theme::LINE);
+        let mark = job.sections.iter().map(|x| x.format.color).find(|c| *c != theme::ink()).unwrap_or(theme::line());
         let text = job.text.clone();
         let held = egui::DragAndDrop::payload::<(String, String, String)>(ui.ctx());
         let source = held.as_ref().is_some_and(|p| p.0 == group && p.1 == key);
@@ -223,18 +226,20 @@ impl App {
         let id = egui::Id::new(("row", group, key));
         let hot = theme::glide(ui.ctx(), id.with("hot"), r.hovered() || r.has_focus());
         let on = theme::glide(ui.ctx(), id.with("on"), open);
-        ui.painter().rect_filled(rect, 0.0, theme::mix(theme::mix(Color32::TRANSPARENT, theme::SURFACE, hot), theme::HOT, on));
+        let look = look::look();
+        let round = if look.key == "glass" { theme::corner(ui) } else { 0.0 };
+        ui.painter().rect_filled(rect, round, theme::mix(theme::mix(look.row[0], look.row[1], hot), look.row[2], on));
         if let Some(k) = fold {
             // the arrow turns from right to down
             let (sin, cos) = (k * std::f32::consts::FRAC_PI_2).sin_cos();
             let tip = |x: f32, y: f32| rect.left_center() + vec2(18.0 + x * cos - y * sin, x * sin + y * cos);
-            ui.painter().add(egui::Shape::line(vec![tip(-2.5, -4.5), tip(2.5, 0.0), tip(-2.5, 4.5)], egui::Stroke::new(1.8f32, theme::INK)));
+            ui.painter().add(egui::Shape::line(vec![tip(-2.5, -4.5), tip(2.5, 0.0), tip(-2.5, 4.5)], egui::Stroke::new(1.8f32, theme::ink())));
         }
-        ui.painter().galley(egui::pos2(rect.left() + before, rect.center().y - text_line.size().y / 2.0), text_line, theme::INK);
+        ui.painter().galley(egui::pos2(rect.left() + before, rect.center().y - text_line.size().y / 2.0), text_line, theme::ink());
         if ui.is_rect_visible(r.rect) {
             ui.painter().rect_filled(egui::Rect::from_min_size(rect.left_top() + vec2(0.0, 4.0), vec2(5.0, r.rect.height() - 8.0)), 0.0, mark);
             let right = view::percent(d, t);
-            let ink = if d > 0 { fx::tone(d, t) } else { theme::MUTED };
+            let ink = if d > 0 { fx::tone(d, t) } else { theme::muted_ink() };
             ui.painter().text(r.rect.right_center() - vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, right, theme::brand(12.0), ink);
         }
         r.dnd_set_drag_payload((group.to_string(), key.to_string(), text.trim().to_string()));
@@ -243,8 +248,8 @@ impl App {
             if p.0 == group && p.1 != key {
                 // the line shows exactly where the item will land
                 let y = if self.drag_y < r.rect.center().y { r.rect.bottom() + 1.0 } else { r.rect.top() - 1.0 };
-                let accent = Color32::from_rgb(91, 140, 255);
-                ui.painter().rect_filled(r.rect, 0.0, accent.gamma_multiply(0.15));
+                let accent = look.fills[1];
+                ui.painter().rect_filled(r.rect, round, accent.gamma_multiply(0.15));
                 ui.painter().hline(r.rect.x_range(), y, egui::Stroke::new(2.0, accent));
             }
         }
@@ -270,7 +275,7 @@ impl App {
                 if let Some(at) = ui.ctx().pointer_interact_pos() {
                     egui::Area::new(egui::Id::new("ghost")).order(egui::Order::Tooltip).interactable(false)
                         .fixed_pos(at + vec2(14.0, 6.0)).show(ui.ctx(), |ui| egui::Frame::popup(ui.style())
-                            .show(ui, |ui| ui.add(egui::Label::new(RichText::new(&p.2).strong()).wrap(false))));
+                            .show(ui, |ui| ui.add(egui::Label::new(RichText::new(&p.2).color(theme::ink())).wrap(false))));
                     let view = ui.clip_rect();
                     if at.y < view.top() + 30.0 { ui.scroll_with_delta(vec2(0.0, 9.0)); }
                     if at.y > view.bottom() - 30.0 { ui.scroll_with_delta(vec2(0.0, -9.0)); }
@@ -362,6 +367,7 @@ impl App {
                 ui.spacing_mut().item_spacing = vec2(18.0, 18.0);
                 for key in &items { self.tile(ui, key, folders); }
             }));
+            theme::list_end(ui);
         });
     }
     fn windows(&mut self, ctx: &egui::Context) {
@@ -413,9 +419,8 @@ impl App {
             done = ui.add_enabled(free && !name.trim().is_empty() && !pick.is_empty(), theme::primary("Save folder")).clicked();
         });
         if done {
-            let n = HUES.len();
-            let used: Vec<usize> = self.folders().iter().map(|f| (0..n).find(|i| {
-                let (r, g, b) = HUES[*i]; self.hue(Some(f)) == Color32::from_rgb(r, g, b) }).unwrap_or(0)).collect();
+            let n = look::look().hues.len();
+            let used: Vec<usize> = self.folders().iter().map(|f| self.hue_index(f) % n).collect();
             let hue = self.prof()["folder_hues"][&old].as_u64()
                 .unwrap_or_else(|| (0..n).min_by_key(|i| used.iter().filter(|u| *u == i).count()).unwrap_or(0) as u64);
             let p = self.prof_mut();
@@ -441,6 +446,7 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) { self.draw(ctx); }
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] { if look::look().key == "glass" { [0.0; 4] } else { look::look().bg.to_normalized_gamma_f32() } }
 }
 
 impl App {
@@ -462,24 +468,30 @@ impl App {
                 Msg::Progress(p) => self.loading = p,
             }
         }
+        look::choose(ctx, &s(&self.d["settings"]["look"]));
         theme::set_motion(ctx, self.opt("motion"));
+        look::backdrop(ctx);
+        let lines = look::look().flat;
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             if self.confirm.take().is_some() {} else if self.link.close() {} else if self.profiles_open { self.profiles_open = false; } else if self.settings_open { self.settings_open = false; } else if self.stats { self.stats = false; } else if self.being { self.being = false; } else if self.importing { self.importing = false; } else if self.adding { self.adding = false; } else if self.editing.take().is_none() && self.game.take().is_none() { self.folder = None; }
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::N)) { self.adding = true; }
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| ui.horizontal(|ui| {
+        egui::TopBottomPanel::bottom("status").show_separator_line(lines).show(ctx, |ui| ui.horizontal(|ui| {
+            look::status_bar(ui);
             ui.label(&self.status);
             if let Some((name, part)) = &self.loading {
                 theme::loading(ui, name, *part);
             }
         }));
         let width = self.d["settings"]["side_width"].as_f64().unwrap_or(280.0) as f32;
-        let side = egui::SidePanel::left("library").resizable(true).default_width(width).width_range(200.0..=700.0)
+        let side = egui::SidePanel::left("library").show_separator_line(lines).resizable(true).default_width(width).width_range(200.0..=700.0)
             .show(ctx, |ui| {
+                look::sidebar(ui);
+                theme::set_corner(ui, look::in_sidebar());
                 ui.horizontal(|ui| { ui.set_height(48.0); extra::drag_bar(ui); extra::logo(ui); });
                 self.sidebar(ui)
             });
-        egui::TopBottomPanel::top("top").exact_height(52.0).show(ctx, |ui| { extra::drag_bar(ui); ui.horizontal_centered(|ui| {
+        egui::TopBottomPanel::top("top").show_separator_line(lines).exact_height(52.0).show(ctx, |ui| { look::title_bar(ui); extra::drag_bar(ui); ui.horizontal_centered(|ui| {
             extra::window_buttons(ui, self);
         }); });
         let w = side.response.rect.width().round();
@@ -487,7 +499,14 @@ impl App {
             self.d["settings"]["side_width"] = json!(w as i64);
             self.save();
         }
-        egui::CentralPanel::default().show(ctx, |ui| {
+        let mut page = egui::Frame::central_panel(&ctx.style());
+        if !lines { page.inner_margin.bottom = 0.0; } // the page runs under the status bar
+        egui::CentralPanel::default().frame(page).show(ctx, |ui| {
+            if !lines {
+                let mut seen = ui.clip_rect();
+                seen.max.y = ui.max_rect().bottom();
+                ui.set_clip_rect(seen);
+            }
             let game = self.game.clone().filter(|id| self.mine().contains(id));
             let page = if self.stats { "stats" } else if self.being { "playing" } else { game.as_deref().unwrap_or("library") };
             theme::appear(ui, "page", page);
@@ -497,6 +516,7 @@ impl App {
                 Some(id) => self.game_view(ui, id),
                 None => self.home(ui),
             }
+            look::page_end(ui);
         });
         self.profile_window(ctx);
         self.windows(ctx);
@@ -506,19 +526,14 @@ impl App {
         self.settings_window(ctx);
         self.confirm_window(ctx);
         theme::raise_windows(ctx);
+        look::finish(ctx);
         extra::resize_edges(ctx);
     }
 }
 
-fn icon() -> egui::IconData {
-    let img = image::load_from_memory(include_bytes!("../assets/icon.png")).expect("built-in icon").into_rgba8();
-    let (width, height) = img.dimensions();
-    egui::IconData { rgba: img.into_raw(), width, height }
-}
-
 fn main() -> eframe::Result<()> {
     let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1120.0, 740.0]).with_min_inner_size([760.0, 480.0]).with_decorations(false).with_icon(icon()),
+        viewport: egui::ViewportBuilder::default().with_inner_size([1120.0, 740.0]).with_min_inner_size([760.0, 480.0]).with_decorations(false).with_transparent(true).with_icon(egui::IconData::default()) /* the theme sets it, see icon.rs */,
         ..Default::default()
     };
     eframe::run_native("allDone", opts, Box::new(|cc| Box::new(App::new(cc))))

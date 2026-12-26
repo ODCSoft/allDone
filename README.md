@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/banner.gif" alt="allDone: a progress bar filling up to 100" width="100%">
+<img src="docs/images/banner.gif" alt="The allDone name in its own typeface, over a progress bar filling up to 100" width="100%">
 
 # allDone
 
@@ -50,7 +50,7 @@ So I built allDone: a place where my progress is mine to keep, and isn't rewritt
 <td width="50%" valign="top">
 <img src="docs/images/interface.gif" alt="Opening a franchise, the Stats page and the settings" width="100%">
 <h3>🪟 Borderless interface</h3>
-<p>A square, brutalist look with smooth transitions, in a native Rust app.</p>
+<p>A native Rust app with its own typeface, smooth transitions and three themes. This is the square, brutalist one.</p>
 </td>
 </tr>
 </table>
@@ -66,6 +66,7 @@ So I built allDone: a place where my progress is mine to keep, and isn't rewritt
 ### 🎮 Game page
 
 - Tick achievements as you earn them, filter by locked or unlocked, and search the list.
+- Sort the list by name or by rarity. Your choice is remembered.
 - See how rare each achievement is, when the source says so.
 - Write **notes** and add **counters** for collectibles, such as 30 / 500 orbs.
 - Look for an interactive map on MapGenie or an achievement guide in one click.
@@ -84,6 +85,10 @@ Pin the game you are taking to 100% and open the app straight on it.
 - The games closest to 100%, and the progress of each franchise.
 
 ### ⚙️ Settings
+
+Choose a **theme**: Brutalist, Windows XP or Glass. Each one has its own text font, colours, shapes and icon. The name and the big titles always use the allDone typeface. Glass is see-through: your desktop shows blurred behind the app.
+
+<img src="docs/images/themes.gif" alt="Switching between the Brutalist, Windows XP and Glass themes" width="100%">
 
 Switch the glow, shine and colour effects on completed games, rarity percentages, the moving Stats banner and the transitions on or off.
 
@@ -140,6 +145,7 @@ Everything is saved on your PC, in `%APPDATA%\TheOdisee`. There is no account, a
 - Xbox achievement lists come from [prashantkhandelwal/XBoxAchievements](https://github.com/prashantkhandelwal/XBoxAchievements).
 - PlayStation trophy lists come from [TrueTrophies](https://www.truetrophies.com/).
 - Steam lists, covers and rarity come from [Steam](https://store.steampowered.com/).
+- The Brutalist theme uses [Poppins](https://fonts.google.com/specimen/Poppins), under the SIL Open Font License.
 
 allDone is not affiliated with Valve, Microsoft, Sony or any of these sites.
 

@@ -2,13 +2,14 @@
 use super::*;
 use egui::{CursorIcon, ResizeDirection as Dir, ViewportCommand as Cmd};
 
+/// The name, with the ticked "o" its typeface keeps for it, level with the window buttons. Themes only change its colours.
 pub fn logo(ui: &mut egui::Ui) {
-    let font = theme::brand(24.0);
-    ui.spacing_mut().item_spacing.x = 0.0;
-    ui.label(RichText::new("all").font(font.clone()).color(Color32::WHITE));
-    ui.label(RichText::new("Done").font(font).color(Color32::from_rgb(91, 140, 255)));
-    ui.spacing_mut().item_spacing.x = 8.0;
-    ui.add_space(16.0);
+    let font = theme::brand(27.0);
+    let look = look::look();
+    let mut at = egui::pos2(ui.max_rect().left(), ui.ctx().screen_rect().top() + 28.0);
+    for (part, colour) in [("all", look.bar_ink), ("D\u{2611}ne", look.bar_accent)] {
+        at.x = ui.painter().text(at, egui::Align2::LEFT_CENTER, part, font.clone(), if look.flat && part == "all" { Color32::WHITE } else { colour }).right();
+    }
 }
 /// Call before adding the bar's widgets, so they stay clickable on top.
 pub fn drag_bar(ui: &mut egui::Ui) {
@@ -26,11 +27,14 @@ pub fn window_buttons(ui: &mut egui::Ui, app: &mut App) {
         // drawn by hand so all three glyphs share one 10 px box and centre
         for kind in 0..3 {
             let (r, resp) = ui.allocate_exact_size(vec2(36.0, 30.0), Sense::click());
-            if resp.hovered() {
+            let mut ink = Color32::from_gray(220);
+            if !look::look().flat {
+                ink = look::caption_button(ui.painter(), r.shrink2(vec2(2.0, 1.0)), look::app_corner(), kind == 0, resp.hovered());
+            } else if resp.hovered() {
                 let fill = if kind == 0 { Color32::from_rgb(196, 43, 28) } else { Color32::from_gray(40) };
                 ui.painter().rect_filled(r, 0.0, fill);
             }
-            let s = egui::Stroke::new(1.4, Color32::from_gray(220));
+            let s = egui::Stroke::new(if look::look().flat { 1.4 } else { 1.8 }, ink);
             let g = egui::Rect::from_center_size(r.center(), vec2(10.0, 10.0));
             match kind {
                 0 => {

@@ -131,6 +131,7 @@ dependencies = [
  "egui_extras",
  "image",
  "md5",
+ "raw-window-handle 0.6.2",
  "rfd",
  "serde_json",
  "ureq",

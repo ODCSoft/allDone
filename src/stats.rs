@@ -22,7 +22,7 @@ fn month(ts: f64) -> (i64, i64) {
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(12.0);
-    theme::card().show(ui, |ui| {
+    theme::card(ui, theme::CARD_GAP, |ui| {
         ui.set_width(ui.available_width());
         ui.label(theme::title(title, 17.0));
         ui.add_space(6.0);
@@ -34,11 +34,11 @@ fn line(ui: &mut egui::Ui, art: &str, size: egui::Vec2, title: egui::text::Layou
     ui.horizontal(|ui| {
         // cropped to fill the box, never stretched
         let (r, _) = ui.allocate_exact_size(size, Sense::hover());
-        view::fill_cover(ui, art, r);
+        view::fill_cover(ui, art, r, theme::corner(ui).into());
         ui.vertical(|ui| {
             ui.add(egui::Label::new(title).truncate(true));
             ui.horizontal(|ui| {
-                theme::tag(ui, &text, fx::tone(d, t));
+                theme::tag(ui, &text, fx::fill(d, t));
                 theme::bar(ui, ui.available_width(), 10.0, d, t);
             });
         });
@@ -64,10 +64,11 @@ impl App {
         egui::ScrollArea::vertical().id_source("stats").auto_shrink([false, false]).show(ui, |ui| {
             let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 220.0), Sense::hover());
             let current = self.grinding();
+            look::hero(ui.painter(), area);
             self.banner(ui, area);
             let p = ui.painter();
             let share = done as f32 / total.max(1) as f32;
-            theme::paint_bar(p, egui::Rect::from_min_size(area.left_bottom() - vec2(0.0, 12.0), vec2(area.width(), 12.0)), share * theme::grow(ui.ctx()), fx::tone(done, total));
+            theme::paint_bar(p, egui::Rect::from_min_size(area.left_bottom() - vec2(0.0, 12.0), vec2(area.width(), 12.0)), share * theme::grow(ui.ctx()), fx::fill(done, total));
             let text = |at, anchor, t: String, size| { p.text(at, anchor, t, theme::brand(size), Color32::WHITE); };
             let big = p.text(area.left_top() + vec2(20.0, 14.0), egui::Align2::LEFT_TOP, view::percent(done, total), theme::brand(76.0), Color32::WHITE);
             text(egui::pos2(big.right() + 28.0, area.top() + 22.0), egui::Align2::LEFT_TOP, self.who(), 40.0);
@@ -98,14 +99,15 @@ impl App {
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 150.0), Sense::hover());
                 let (w, top) = (r.width() / 12.0, per.iter().copied().max().unwrap_or(0).max(1) as f32 / theme::grow(ui.ctx()).max(0.001));
                 let base = r.bottom() - 22.0;
-                ui.painter().hline(r.x_range(), base, egui::Stroke::new(1.0, Color32::from_gray(60)));
+                ui.painter().hline(r.x_range(), base, egui::Stroke::new(1.0, if look::look().flat { Color32::from_gray(60) } else { theme::line() }));
                 for (i, n) in per.iter().enumerate() {
                     let x = r.left() + w * (i as f32 + 0.5);
                     let column = egui::Rect::from_min_max(egui::pos2(x - 24.0f32.min(w * 0.35), base - *n as f32 / top * 100.0), egui::pos2(x + 24.0f32.min(w * 0.35), base));
-                    ui.painter().rect_filled(column, 0.0, fx::BLUE);
+                    ui.painter().rect_filled(column, 0.0, look::look().fills[1]);
+                    if *n > 0 { look::shine(ui.painter(), column, 0.0); }
                     let font = egui::FontId::proportional(13.0);
-                    ui.painter().text(egui::pos2(x, r.bottom()), egui::Align2::CENTER_BOTTOM, MONTHS[(m + i as i64).rem_euclid(12) as usize], font.clone(), theme::MUTED);
-                    ui.painter().text(egui::pos2(x, column.top() - 2.0), egui::Align2::CENTER_BOTTOM, n.to_string(), font, Color32::WHITE);
+                    ui.painter().text(egui::pos2(x, r.bottom()), egui::Align2::CENTER_BOTTOM, MONTHS[(m + i as i64).rem_euclid(12) as usize], font.clone(), theme::muted_ink());
+                    ui.painter().text(egui::pos2(x, column.top() - 2.0), egui::Align2::CENTER_BOTTOM, n.to_string(), font, if look::look().light { theme::ink() } else { Color32::WHITE });
                 }
             });
             section(ui, "Rarest achievements", |ui| {
@@ -114,13 +116,13 @@ impl App {
                 for (n, (_, id, a)) in rare.into_iter().take(10).enumerate() {
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(28.0, 44.0), Sense::hover());
-                        ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, n + 1, theme::brand(16.0), theme::MUTED);
+                        ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, n + 1, theme::brand(16.0), theme::muted_ink());
                         let icon = icon_file(&s(&a["icon"]));
-                        if icon.exists() { ui.add(egui::Image::new(format!("file://{}", icon.display())).fit_to_exact_size(vec2(44.0, 44.0))); } else { view::placeholder(ui, true); }
+                        if icon.exists() { ui.add(egui::Image::new(format!("file://{}", icon.display())).fit_to_exact_size(vec2(44.0, 44.0)).rounding(theme::icon_corner(ui))); } else { view::placeholder(ui, true); }
                         let (share, whose) = view::rarity(a).unwrap_or_default();
                         let (tag, hover) = ui.allocate_exact_size(vec2(64.0, 44.0), Sense::hover());
                         hover.on_hover_text(whose);
-                        ui.painter().text(tag.center(), egui::Align2::CENTER_CENTER, share, theme::brand(16.0), fx::BLUE);
+                        ui.painter().text(tag.center(), egui::Align2::CENTER_CENTER, share, theme::brand(16.0), look::look().tones[1]);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 2.0;
                             ui.add(egui::Label::new(theme::title(s(&a["name"]), 14.0)).truncate(true));
@@ -143,6 +145,7 @@ impl App {
                 let art = if art.is_empty() { ids.first().cloned().unwrap_or_default() } else { art };
                 line(ui, &art, vec2(46.0, 34.0), fx::title_job("", &f, "", Some(&f), self.hue(Some(&f)), 14.0), d, t, view::percent(d, t));
             });
+            theme::list_end(ui);
         });
     }
 }

@@ -2,7 +2,6 @@
 use super::*;
 use egui::{pos2, Align2, FontId, Rect, Shape, Stroke};
 
-const BLUE: Color32 = fx::BLUE;
 
 /// Drawn icon, so no icon font is needed.
 pub fn glyph(p: &egui::Painter, kind: &str, c: egui::Pos2, col: Color32) {
@@ -56,28 +55,28 @@ pub fn placeholder(ui: &mut egui::Ui, has: bool) {
     let (fill, col) = if has { (Color32::from_rgb(40, 56, 120), Color32::WHITE) } else { (Color32::from_gray(34), Color32::from_gray(95)) };
     let (p, c, s) = (ui.painter(), r.center(), Stroke::new(2.0, col));
     let at = |x: f32, y: f32| c + vec2(x, y);
-    p.rect_filled(r, 0.0, fill);
+    p.rect_filled(r, theme::icon_corner(ui), fill);
     p.add(Shape::line(vec![at(-8.0, -11.0), at(8.0, -11.0), at(6.0, -1.0), at(0.0, 3.0), at(-6.0, -1.0), at(-8.0, -11.0)], s));
     for x in [-1.0f32, 1.0] { p.add(Shape::line(vec![at(8.0 * x, -9.0), at(13.0 * x, -8.0), at(11.0 * x, -3.0), at(6.0 * x, -2.0)], s)); }
     p.line_segment([at(0.0, 3.0), at(0.0, 10.0)], s);
     p.line_segment([at(-7.0, 11.0), at(7.0, 11.0)], s);
 }
 /// Draws the cover cropped to fill the whole case.
-pub fn fill_cover(ui: &egui::Ui, id: &str, r: Rect) -> bool {
+pub fn fill_cover(ui: &egui::Ui, id: &str, r: Rect, round: egui::Rounding) -> bool {
     let file = cover_file(id);
     if !file.exists() { return false; }
     let uri = format!("file://{}", file.display());
     let Ok(egui::load::TexturePoll::Ready { texture }) = ui.ctx().try_load_texture(&uri, Default::default(), Default::default()) else { return false };
     let k = (r.width() / r.height()) / (texture.size.x / texture.size.y);
     let size = if k < 1.0 { vec2(k, 1.0) } else { vec2(1.0, 1.0 / k) };
-    ui.painter().image(texture.id, r, Rect::from_center_size(pos2(0.5, 0.5), size), Color32::WHITE);
+    ui.painter().add(look::picture(texture.id, r, Rect::from_center_size(pos2(0.5, 0.5), size), round));
     true
 }
 impl App {
     /// Settings toggles; everything is on until switched off.
     pub fn opt(&self, key: &str) -> bool { self.d["settings"]["opt"][key].as_bool().unwrap_or(true) }
-    fn cover_art(&mut self, ui: &egui::Ui, id: &str, r: Rect, finished: bool) -> bool {
-        if !(finished && self.opt("exclude")) { return fill_cover(ui, id, r); }
+    fn cover_art(&mut self, ui: &egui::Ui, id: &str, r: Rect, finished: bool, round: egui::Rounding) -> bool {
+        if !(finished && self.opt("exclude")) { return fill_cover(ui, id, r, round); }
         if !self.excluded.contains_key(id) {
             let Some(img) = fs::read(cover_file(id)).ok().and_then(|b| image::load_from_memory(&b).ok()) else { return false };
             let mut img = img.thumbnail(300, 450).into_rgba8();
@@ -96,12 +95,21 @@ impl App {
         let tex = &self.excluded[id];
         let k = (r.width() / r.height()) / (tex.size()[0] as f32 / tex.size()[1] as f32);
         let size = if k < 1.0 { vec2(k, 1.0) } else { vec2(1.0, 1.0 / k) };
-        ui.painter().image(tex.id(), r, Rect::from_center_size(pos2(0.5, 0.5), size), Color32::WHITE);
+        ui.painter().add(look::picture(tex.id(), r, Rect::from_center_size(pos2(0.5, 0.5), size), round));
         true
     }
     pub fn settings_window(&mut self, ctx: &egui::Context) {
         let mut open = self.settings_open;
         theme::window(ctx, "Settings").open(&mut open).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Theme");
+                for l in &look::LOOKS {
+                    if ui.add(egui::SelectableLabel::new(look::look().key == l.key, l.label)).clicked() {
+                        self.d["settings"]["look"] = json!(l.key);
+                        self.save();
+                    }
+                }
+            });
             for (key, label) in [("glow", "Glow on completed games"), ("shine", "Iridescent shine on completed games"),
                 ("exclude", "Difference effect on completed covers"), ("rarity", "Show rarity percentages"),
                 ("drift", "Moving cover on the Stats page"), ("motion", "Animated transitions"), ("start_current", "Open Now playing when the app starts")] {
@@ -125,16 +133,18 @@ impl App {
         // lifts off its shadow under the pointer
         let lift = theme::glide(ui.ctx(), egui::Id::new(("tile", folder, key)), resp.hovered() || resp.has_focus());
         let whole = whole.translate(vec2(0.0, -5.0 * lift));
-        if lift > 0.0 { ui.painter().rect_filled(whole.translate(vec2(7.0, 7.0) * lift), 0.0, theme::SELECTED); }
+        let look = look::look();
+        look::cover_shadow(ui.painter(), whole, lift);
+        let top = egui::Rounding { nw: look.tile, ne: look.tile, sw: 0.0, se: 0.0 };
         let r = Rect::from_min_size(whole.min, vec2(whole.width(), 236.0));
         let finished = t > 0 && d == t;
-        ui.painter().rect_filled(whole, 0.0, theme::SURFACE);
+        look::cover_body(ui.painter(), whole);
         let custom = folder.then(|| s(&self.prof()["folder_art"][key])).filter(|a| !a.is_empty());
-        let has_art = custom.or_else(|| ids.first().cloned()).is_some_and(|a| self.cover_art(ui, &a, r, finished));
+        let has_art = custom.or_else(|| ids.first().cloned()).is_some_and(|a| self.cover_art(ui, &a, r, finished, top));
         if !has_art {
-            ui.painter().rect_filled(r, 0.0, Color32::from_rgb(38, 38, 42));
+            ui.painter().rect_filled(r, top, look.blank);
             let initial = title.chars().next().unwrap_or('?').to_uppercase().to_string();
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, initial, theme::brand(84.0), theme::LINE);
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, initial, theme::brand(84.0), theme::line());
         }
         let time = ui.input(|i| i.time) as f32;
         if self.opt("shine") && d > 0 {
@@ -149,10 +159,13 @@ impl App {
         p.galley(pos2(whole.left() + 10.0, r.bottom() + 5.0), galley, Color32::WHITE);
         let base = whole.bottom() - 12.0;
         let info = if t > 0 { format!("{d}/{t}") } else { "No achievements".into() };
-        p.text(pos2(whole.left() + 10.0, base), Align2::LEFT_BOTTOM, info, FontId::proportional(13.0), theme::MUTED);
-        if t > 0 { p.text(pos2(whole.right() - 10.0, base), Align2::RIGHT_BOTTOM, percent(d, t), theme::brand(12.0), if d > 0 { fx::tone(d, t) } else { theme::MUTED }); }
-        theme::paint_bar(p, Rect::from_min_max(pos2(whole.left(), whole.bottom() - 7.0), whole.right_bottom()), d as f32 / t.max(1) as f32 * theme::grow(ui.ctx()), fx::tone(d, t));
-        p.rect_stroke(whole, 0.0, theme::edge(theme::mix(theme::LINE, theme::INK, lift)));
+        p.text(pos2(whole.left() + 10.0, base), Align2::LEFT_BOTTOM, info, FontId::proportional(13.0), theme::muted_ink());
+        if t > 0 { p.text(pos2(whole.right() - 10.0, base), Align2::RIGHT_BOTTOM, percent(d, t), theme::brand(12.0), if d > 0 { fx::tone(d, t) } else { theme::muted_ink() }); }
+        // round corners leave no room for a bar on the very edge
+        let bar = if look.flat { Rect::from_min_max(pos2(whole.left(), whole.bottom() - 7.0), whole.right_bottom()) }
+            else { Rect::from_min_max(pos2(whole.left() + 9.0, whole.bottom() - 11.0), whole.right_bottom() - vec2(9.0, 4.0)) };
+        theme::paint_bar(p, bar, d as f32 / t.max(1) as f32 * theme::grow(ui.ctx()), fx::fill(d, t));
+        p.rect_stroke(whole, look.tile, theme::edge(theme::mix(look.line, look.edge_hot, lift)));
         if finished && self.opt("glow") {
             fx::glow(p, whole, time);
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
@@ -198,7 +211,7 @@ impl App {
             None => return,
         };
         let (mut keep, mut go) = (false, false);
-        egui::Window::new(head).id(egui::Id::new("confirm")).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        egui::Window::new(theme::caption(head)).id(egui::Id::new("confirm")).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
             .collapsible(false).resizable(false).default_width(380.0).show(ctx, |ui| {
                 ui.add(egui::Label::new(text).wrap(true));
                 ui.add_space(8.0);
@@ -232,12 +245,13 @@ impl App {
         let who = self.who();
         let undo = self.undo.as_ref().filter(|u| u.0 == who && u.1 == id).map(|u| u.2.clone());
         if !self.being && ui.button("← Library").clicked() { self.game = None; }
-        theme::card().show(ui, |ui| {
+        theme::card(ui, theme::CARD_GAP, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(96.0, 144.0), Sense::hover());
-                ui.painter().rect_filled(r, 0.0, Color32::from_rgb(38, 38, 42));
-                self.cover_art(ui, &id, r, t > 0 && d == t);
+                let round = theme::corner(ui);
+                ui.painter().rect_filled(r, round, look::look().blank);
+                self.cover_art(ui, &id, r, t > 0 && d == t, round.into());
                 ui.vertical(|ui| {
                     ui.add(egui::Label::new(self.title(&id, "", 26.0)).wrap(true));
                     ui.label(theme::muted(format!("{d} of {t} unlocked   ·   {}", percent(d, t))));
@@ -297,25 +311,28 @@ impl App {
             for (i, n) in ["All", "Locked", "Unlocked"].iter().enumerate() {
                 if ui.add(egui::SelectableLabel::new(self.filter == i, *n)).clicked() { self.filter = i; }
             }
+            self.sort_menu(ui, all.iter().any(|a| a["percent"].as_f64().is_some()));
             self.search_box(ui);
         });
-        theme::appear(ui, "list", &self.filter.to_string());
+        let sort = self.sort();
+        theme::appear(ui, "list", &format!("{} {sort}", self.filter));
         let q = self.find.to_lowercase();
         let done = self.prof()["games"][&id]["done"].clone();
-        let shown: Vec<_> = all.iter().filter(|a| {
+        let mut shown: Vec<_> = all.iter().filter(|a| {
             let has = done.get(s(&a["id"])).is_some();
             (self.filter == 0 || (self.filter == 2) == has) && s(&a["name"]).to_lowercase().contains(&q)
         }).collect();
+        arrange(&mut shown, sort);
         if shown.is_empty() {
             let (head, hint) = if !q.is_empty() { ("Nothing found", "No achievement matches your search.") }
                 else if self.filter == 1 { ("All done", "Every achievement of this game is unlocked.") } else { ("Nothing unlocked yet", "Tick an achievement to unlock it.") };
             return theme::empty(ui, head, hint);
         }
-        egui::ScrollArea::vertical().id_source(("achievements", &id)).auto_shrink([false, false]).show(ui, |ui| for a in shown {
+        egui::ScrollArea::vertical().id_source(("achievements", &id, sort)).auto_shrink([false, false]).show(ui, |ui| { for a in shown {
             let aid = s(&a["id"]);
             let mut has = done.get(&aid).is_some();
             let lit = theme::glide(ui.ctx(), egui::Id::new(("tick", &id, &aid)), has);
-            let card = theme::card().inner_margin(10.0).show(ui, |ui| {
+            let card = theme::card(ui, theme::ROW_GAP, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     if ui.checkbox(&mut has, "").changed() {
@@ -326,8 +343,10 @@ impl App {
                     }
                     let p = icon_file(&s(&a["icon"]));
                     if p.exists() {
-                        let tint = theme::mix(Color32::from_gray(90), Color32::WHITE, lit);
-                        ui.add(egui::Image::new(format!("file://{}", p.display())).fit_to_exact_size(vec2(44.0, 44.0)).tint(tint));
+                        // locked icons sink into the card
+                        let dim = if look::look().light { Color32::WHITE.gamma_multiply(0.38) } else { Color32::from_gray(90) };
+                        let tint = theme::mix(dim, Color32::WHITE, lit);
+                        ui.add(egui::Image::new(format!("file://{}", p.display())).fit_to_exact_size(vec2(44.0, 44.0)).rounding(theme::icon_corner(ui)).tint(tint));
                     } else {
                         placeholder(ui, has);
                     }
@@ -349,8 +368,33 @@ impl App {
                     });
                 });
             }).response.rect;
-            if lit > 0.0 { ui.painter().rect_filled(Rect::from_min_size(card.min, vec2(6.0 * lit, card.height())), 0.0, BLUE); }
-        });
+            if lit > 0.0 {
+                let look = look::look();
+                // the left edge of the card itself, so it follows its corners
+                let strip = Rect::from_min_size(card.min, vec2(6.0 * lit, card.height()));
+                ui.painter().with_clip_rect(strip.intersect(ui.clip_rect())).rect_filled(card, look.card, look.fills[1]);
+            }
+        } theme::list_end(ui); });
+    }
+    fn sort(&self) -> usize {
+        let saved = self.d["settings"]["sort"].as_str();
+        SORTS.iter().position(|o| Some(o.0) == saved).unwrap_or(0)
+    }
+    /// The order is remembered, and shared by every game.
+    fn sort_menu(&mut self, ui: &mut egui::Ui, rated: bool) {
+        let now = self.sort();
+        // a small window has no room for the current order as well as the search
+        let label = if ui.available_width() < 270.0 { "Sort".to_string() } else { format!("Sort: {}", SORTS[now].1) };
+        ui.menu_button(label, |ui| {
+            for (i, (key, name)) in SORTS.iter().enumerate() {
+                let usable = rated || i < 3;
+                if ui.add_enabled(usable, egui::SelectableLabel::new(now == i, *name)).on_disabled_hover_text("This game has no rarity percentages").clicked() {
+                    self.d["settings"]["sort"] = json!(key);
+                    self.save();
+                    ui.close_menu();
+                }
+            }
+        }).response.on_hover_text("Change the order of the list");
     }
     pub fn notes_window(&mut self, ctx: &egui::Context) {
         let Some(id) = self.notes.clone() else { return };
@@ -363,7 +407,7 @@ impl App {
             for (i, c) in counters.iter_mut().enumerate() {
                 let mut label = s(&c["name"]);
                 let (mut n, mut goal) = (c["n"].as_u64().unwrap_or(0), c["goal"].as_u64().unwrap_or(10));
-                theme::card().inner_margin(8.0).show(ui, |ui| {
+                theme::window_card(ui, 8.0, |ui| {
                     ui.horizontal(|ui| {
                         changed |= ui.add(theme::field(&mut label).hint_text("Counter name").desired_width(150.0)).changed();
                         if ui.button("−").clicked() { n = n.saturating_sub(1); changed = true; }
@@ -471,7 +515,8 @@ impl App {
         }
         let texture = &self.excluded[&key];
         let size = texture.size_vec2();
-        let art = Rect::from_min_max(pos2(area.left() + area.width() * 0.28, area.top()), area.max);
+        let art = Rect::from_min_max(pos2(area.left() + area.width() * 0.28, area.top()), area.max - vec2(0.0, if look::look().flat { 0.0 } else { 6.0 }));
+        let round = look::look().card;
         // part of the picture that is visible, never stretched
         let tall = art.height() / art.width() * size.x / size.y;
         let part = vec2(1.0, tall) * (0.92 / tall.max(1.0));
@@ -484,16 +529,19 @@ impl App {
         // text covers more of a narrow banner, so the picture steps back
         let strongest = ((area.width() - 400.0) / 600.0).clamp(0.3, 0.95);
         let mut m = egui::Mesh::with_texture(texture.id());
-        const STEPS: u32 = 64;
-        for i in 0..=STEPS {
-            let u = i as f32 / STEPS as f32;
+        let steps: u32 = if round > 0.0 { 160 } else { 64 };
+        for i in 0..=steps {
+            let u = i as f32 / steps as f32;
             let k = (u / 0.85).min(1.0);
             let fade = k * k * k * (k * (k * 6.0 - 15.0) + 10.0);
             let color = Color32::from_rgba_premultiplied(255, 255, 255, 255).gamma_multiply(strongest * fade);
-            for v in [0.0, 1.0] {
+            // the top right corner follows the shape of the banner
+            let inside = (art.width() * (1.0 - u)).min(round);
+            let cut = (round - (round * round - (round - inside).powi(2)).max(0.0).sqrt()) / art.height();
+            for v in [cut, 1.0] {
                 m.vertices.push(egui::epaint::Vertex { pos: art.lerp_inside(vec2(u, v)), uv: seen.lerp_inside(vec2(u, v)), color });
             }
-            if i < STEPS {
+            if i < steps {
                 m.add_triangle(2 * i, 2 * i + 1, 2 * i + 2);
                 m.add_triangle(2 * i + 1, 2 * i + 2, 2 * i + 3);
             }
@@ -503,6 +551,21 @@ impl App {
     }
 }
 
+/// Orders of an achievement list: saved name, then label. The first keeps the order of the source.
+const SORTS: [(&str, &str); 5] = [("default", "Default"), ("name", "Name A-Z"), ("name_desc", "Name Z-A"), ("rarest", "Rarest first"), ("common", "Most common first")];
+/// Achievements without a percentage come last in both rarity orders.
+fn arrange(list: &mut [&Value], sort: usize) {
+    let name = |a: &Value| s(&a["name"]).trim().to_lowercase();
+    match SORTS[sort].0 {
+        "name" => list.sort_by_cached_key(|a| name(a)),
+        "name_desc" => list.sort_by_cached_key(|a| std::cmp::Reverse(name(a))),
+        order @ ("rarest" | "common") => list.sort_by(|a, b| match (a["percent"].as_f64(), b["percent"].as_f64()) {
+            (Some(x), Some(y)) => if order == "rarest" { x.total_cmp(&y) } else { y.total_cmp(&x) },
+            (x, y) => y.is_some().cmp(&x.is_some()),
+        }),
+        _ => {}
+    }
+}
 /// How rare an achievement is, and whose players that counts. TrueTrophies gives whole numbers only.
 pub fn rarity(a: &Value) -> Option<(String, String)> {
     let p = a["percent"].as_f64()?;
@@ -516,4 +579,18 @@ pub fn rarity(a: &Value) -> Option<(String, String)> {
 pub fn percent(done: usize, total: usize) -> String {
     let p = 100.0 * done as f32 / total.max(1) as f32;
     if done > 0 && p < 10.0 { format!("{p:.1}%") } else { format!("{}%", p as u32) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sorts_by_name_and_rarity() {
+        let all = [json!({"id": "1", "name": "beta", "percent": 20.0}), json!({"id": "2", "name": "Alpha"}), json!({"id": "3", "name": "Gamma", "percent": 1.5}), json!({"id": "4", "name": "delta", "percent": 90.0})];
+        for (sort, want) in [(0, "1234"), (1, "2143"), (2, "3412"), (3, "3142"), (4, "4132")] {
+            let mut list: Vec<_> = all.iter().collect();
+            arrange(&mut list, sort);
+            assert_eq!(list.iter().map(|a| s(&a["id"])).collect::<String>(), want, "{}", SORTS[sort].1);
+        }
+    }
 }
