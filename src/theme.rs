@@ -30,7 +30,17 @@ pub fn set_corner(ui: &mut egui::Ui, round: f32) {
 pub fn icon_corner(ui: &egui::Ui) -> f32 { if look().key == "glass" { corner(ui) } else { 0.0 } }
 
 /// Buttons and names use the font of the theme. Big titles use the typeface of allDone, the same in every theme.
-pub fn brand(size: f32) -> FontId { FontId::new(size, FontFamily::Name(if size >= 17.0 { "alldone" } else { "brand" }.into())) }
+pub fn brand(big: f32) -> FontId { FontId::new(size(big), FontFamily::Name(if big >= 17.0 && !pixel::on() { "alldone" } else { "brand" }.into())) }
+/// The name of the app, whose letters never change.
+pub fn logo(size: f32) -> FontId { FontId::new(size, FontFamily::Name("alldone".into())) }
+pub fn text(small: f32) -> FontId { FontId::proportional(size(small)) }
+/// Sizes are the same in every theme, except that pixel letters only come in whole pixels.
+pub fn size(wanted: f32) -> f32 { if pixel::on() { pixel_size(wanted, look::density()) } else { wanted } }
+/// A pixel of the font is a tenth of its size.
+pub fn pixel_size(wanted: f32, density: f32) -> f32 {
+    let times = if wanted < 22.0 { 1.0 } else if wanted < 36.0 { 1.5 } else if wanted < 60.0 { 2.0 } else { 4.0 };
+    ((2.0 * density).floor().max(1.0) * times).round() * 10.0 / density
+}
 pub fn edge(c: Color32) -> Stroke { Stroke::new(look().line_width, c) }
 
 pub fn apply(ctx: &egui::Context) {
@@ -42,6 +52,10 @@ pub fn apply(ctx: &egui::Context) {
     body.push("Hack".into()); // arrows and dots
     family.extend(body.iter().cloned());
     let l = look();
+    if pixel::on() {
+        f.font_data.insert("pixel".into(), egui::FontData::from_static(include_bytes!("../assets/pixel.ttf")));
+        for to in [&mut family, &mut *body] { to.insert(0, "pixel".into()); }
+    }
     for (names, key, to) in [(l.brand, "theme-brand", &mut family), (l.body, "theme-body", body)] {
         if let Some(font) = look::window_font(names) {
             f.font_data.insert(key.into(), egui::FontData::from_owned(font));
@@ -61,9 +75,9 @@ pub fn apply(ctx: &egui::Context) {
     v.extreme_bg_color = l.field;
     v.window_rounding = l.frame;
     v.menu_rounding = menu_corner(l).into();
-    v.window_stroke = edge(match l.key { "xp" => Color32::from_rgb(8, 49, 180), "glass" => Color32::from_rgba_premultiplied(120, 120, 120, 120), _ => l.ink });
+    v.window_stroke = edge(match l.key { "xp" => Color32::from_rgb(8, 49, 180), "glass" => Color32::from_rgba_premultiplied(120, 120, 120, 120), "chrome" => Color32::from_rgb(138, 139, 145), _ => l.ink });
     // a hard block instead of a soft shadow in the square theme
-    let shadow = |far: f32| if l.flat { egui::epaint::Shadow { offset: vec2(far, far), blur: 0.0, spread: 0.0, color: l.selected } }
+    let shadow = |far: f32| if l.flat || pixel::on() { egui::epaint::Shadow { offset: vec2(far, far), blur: 0.0, spread: 0.0, color: if l.flat { l.selected } else { Color32::from_black_alpha(130) } } }
         else { egui::epaint::Shadow { offset: vec2(0.0, far * 0.75), blur: far * 2.5, spread: 0.0, color: Color32::from_black_alpha(if l.key == "glass" { 40 } else { 80 }) } };
     v.window_shadow = shadow(8.0);
     v.popup_shadow = shadow(4.0);
@@ -83,7 +97,7 @@ pub fn apply(ctx: &egui::Context) {
     }
     ctx.set_visuals(v);
     ctx.style_mut(|s| {
-        s.text_styles.insert(TextStyle::Body, FontId::proportional(15.0));
+        s.text_styles.insert(TextStyle::Body, text(15.0));
         s.text_styles.insert(TextStyle::Button, brand(13.5));
         s.text_styles.insert(TextStyle::Heading, brand(20.0));
         s.spacing.button_padding = vec2(14.0, 6.0);
@@ -97,6 +111,7 @@ pub fn apply(ctx: &egui::Context) {
 
 // Transitions. All short, so nothing ever waits for them.
 /// Turns every transition on or off.
+pub fn moving(ctx: &egui::Context) -> bool { ctx.data(|m| m.get_temp(egui::Id::new("motion")).unwrap_or(true)) }
 pub fn set_motion(ctx: &egui::Context, on: bool) {
     let id = egui::Id::new("motion");
     if ctx.data(|m| m.get_temp(id)) == Some(on) { return; }
@@ -114,11 +129,13 @@ pub fn mix(a: Color32, b: Color32, k: f32) -> Color32 {
     let c: [u8; 4] = std::array::from_fn(|n| (a[n] as f32 + (b[n] as f32 - a[n] as f32) * k).round() as u8);
     Color32::from_rgba_premultiplied(c[0], c[1], c[2], c[3])
 }
-fn progress(ctx: &egui::Context, start: f64, seconds: f32) -> f32 {
+pub fn progress(ctx: &egui::Context, start: f64, seconds: f32) -> f32 {
     let k = ((ctx.input(|i| i.time) - start) as f32 / span(ctx, seconds)).clamp(0.0, 1.0);
     if k < 1.0 { ctx.request_repaint(); }
     k
 }
+/// Follows a value that jumps, smoothly.
+pub fn follow(ctx: &egui::Context, id: egui::Id, value: f32) -> f32 { ctx.animate_value_with_time(id, value, span(ctx, 0.3)) }
 /// Fades in and settles whatever comes next in `ui` each time `key` changes. "page" is the outer slot.
 pub fn appear(ui: &mut egui::Ui, slot: &str, key: &str) {
     let (id, now) = (egui::Id::new(slot), ui.input(|i| i.time));
@@ -199,8 +216,18 @@ pub fn action(ui: &mut egui::Ui, icon: &str, label: &str, on: bool, full: bool) 
     let (rest, over) = if full { (l.row[0], if l.flat { l.hot } else { l.row[1] }) } else { (l.button, l.hot) };
     // sidebar lines only look like a button once selected
     let round = if full && on == 0.0 && l.key == "xp" { 0.0 } else { corner(ui) };
-    ui.painter().rect_filled(r, round, mix(mix(rest, over, hot), l.selected, on));
-    ui.painter().rect_stroke(r.shrink(l.line_width / 2.0), (round - l.line_width / 2.0).max(0.0), edge(mix(if full { Color32::TRANSPARENT } else { l.line }, l.edge_hot, hot)));
+    let (fill, side) = (mix(mix(rest, over, hot), l.selected, on), edge(mix(if full { Color32::TRANSPARENT } else { l.line }, l.edge_hot, hot)));
+    if pixel::on() {
+        ui.painter().rect(r.shrink(1.0), 0.0, fill, if full { Stroke::NONE } else { side });
+        if full { pixel::cursor(ui.painter(), r, hot.max(on)); }
+    } else if silver::on() {
+        // sidebar lines only become a button under the pointer or once open
+        let seen = if full { hot.max(on) } else { 1.0 };
+        if seen > 0.0 { ui.painter().extend(silver::button(ui.ctx(), r.shrink(1.0), round, mix(mix(l.button, l.hot, hot), l.selected, on), seen, on > 0.5)); }
+    } else {
+        ui.painter().rect_filled(r, round, fill);
+        ui.painter().rect_stroke(r.shrink(l.line_width / 2.0), (round - l.line_width / 2.0).max(0.0), side);
+    }
     let colour = if l.flat { l.ink } else { mix(l.ink, l.on_selected, on) };
     view::glyph(ui.painter(), icon, r.left_center() + vec2(22.0, 0.0), colour);
     ui.painter().galley(egui::pos2(r.left() + 40.0, r.center().y - text.size().y / 2.0), text, colour);

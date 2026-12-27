@@ -4,8 +4,8 @@ use look::Look;
 use std::ffi::c_void;
 
 /// The box and its tick on a square of 560, y going down. The same shapes as U+2611 in assets/make-font.ps1.
-const TILE: [(f32, f32); 8] = [(90.0, 0.0), (470.0, 0.0), (560.0, 90.0), (560.0, 470.0), (470.0, 560.0), (90.0, 560.0), (0.0, 470.0), (0.0, 90.0)];
-const TICK: [(f32, f32); 6] = [(230.0, 435.0), (470.0, 195.0), (400.0, 125.0), (230.0, 295.0), (160.0, 225.0), (90.0, 295.0)];
+pub const TILE: [(f32, f32); 8] = [(90.0, 0.0), (470.0, 0.0), (560.0, 90.0), (560.0, 470.0), (470.0, 560.0), (90.0, 560.0), (0.0, 470.0), (0.0, 90.0)];
+pub const TICK: [(f32, f32); 6] = [(230.0, 435.0), (470.0, 195.0), (400.0, 125.0), (230.0, 295.0), (160.0, 225.0), (90.0, 295.0)];
 
 fn inside(shape: &[(f32, f32)], x: f32, y: f32) -> bool {
     let mut odd = false;
@@ -29,9 +29,11 @@ fn png(l: &Look, size: u32) -> Option<Vec<u8>> {
         let (mut sum, mut hits) = ([0u32; 3], 0);
         for n in 0..FINE * FINE {
             let at = |v: u32, k: u32| ((v * FINE + k) as f32 + 0.5) * scale;
-            let (u, v) = (at(x, n % FINE), at(y, n / FINE));
+            let (mut u, mut v) = (at(x, n % FINE), at(y, n / FINE));
+            // 14 squares across
+            if l.key == "pixel" { (u, v) = ((u / 40.0).floor() * 40.0 + 20.0, (v / 40.0).floor() * 40.0 + 20.0); }
             if !inside(&TILE, u, v) { continue; }
-            let c = if inside(&TICK, u, v) { tick } else { tile };
+            let c = if inside(&TICK, u, v) { tick } else if l.key == "chrome" { look::chrome(u / 560.0, v / 560.0) } else { tile };
             for (s, c) in sum.iter_mut().zip([c.r(), c.g(), c.b()]) { *s += c as u32; }
             hits += 1;
         }
@@ -95,6 +97,6 @@ mod tests {
     #[test]
     fn every_theme_has_its_own_icon() {
         let all: Vec<_> = look::LOOKS.iter().map(|l| png(l, 32).unwrap()).collect();
-        assert!(all[0] != all[1] && all[1] != all[2] && all[0] != all[2]);
+        for (i, a) in all.iter().enumerate() { assert!(!all[..i].contains(a)); }
     }
 }

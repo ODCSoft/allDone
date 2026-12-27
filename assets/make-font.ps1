@@ -1,4 +1,4 @@
-# Draws the allDone typeface and writes allDone.ttf next to this file.
+# Draws the allDone typeface and the font of the Pixel Art theme, and writes allDone.ttf and pixel.ttf next to this file.
 # Run it after changing a letter:  powershell -ExecutionPolicy Bypass -File assets\make-font.ps1
 #
 # One letter per line: letter (or U+code), width, then its outlines as x,y points.
@@ -162,7 +162,7 @@ public class AllDoneFont {
         }
     }
 
-    public void Save(string file, int side) {
+    public void Save(string file, int side, string family, int UP, int DOWN) {
         var all = new List<KeyValuePair<int, string[]>> { new KeyValuePair<int, string[]>(400, new[] { "+0,0 0,740 400,740 400,0", "-80,80 320,80 320,660 80,660" }) };
         all.AddRange(glyphs.Values);
         int[] codes = glyphs.Keys.ToArray();
@@ -199,12 +199,11 @@ public class AllDoneFont {
         cmap.U16(1);
         for (int i = 0; i < n; i++) cmap.U16(0);
 
-        string[] names = { "allDone", "Regular", "allDone 1.0", "allDone", "Version 1.0", "allDone-Regular" };
+        string[] names = { family, "Regular", family + " 1.0", family, "Version 1.0", family.Replace(" ", "") + "-Regular" };
         Out name = new Out().U16(0, names.Length, 6 + 12 * names.Length), text = new Out();
         for (int i = 0; i < names.Length; i++) { byte[] b = Encoding.BigEndianUnicode.GetBytes(names[i]); name.U16(3, 1, 0x409, i + 1, b.Length, (int)text.Length); text.Write(b, 0, b.Length); }
         text.WriteTo(name);
 
-        const int UP = 960, DOWN = 200;
         var tables = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         tables["OS/2"] = new Out().U16(4, 580, 700, 5, 0, 650, 600, 0, 75, 650, 600, 0, 350, 50, 300, 0).U16(0, 0, 0, 0, 0).U32(1, 0, 0, 0).U32(0x4F444353)
             .U16(0x40, codes.First(), codes.Last(), UP, -DOWN, 0, UP, DOWN).U32(1, 0).U16(540, 740, 0, 32, 1).ToArray();
@@ -236,4 +235,44 @@ public class AllDoneFont {
 $font = New-Object AllDoneFont
 $letters -split "`r?`n" | Where-Object { $_ } | ForEach-Object { $font.Read($_) }
 $font.Compose()
-$font.Save((Join-Path $PSScriptRoot 'allDone.ttf'), $side)
+$font.Save((Join-Path $PSScriptRoot 'allDone.ttf'), $side, 'allDone', 960, 200)
+
+# The pixel font. pixel-font.txt has one character per line: character (or U+code), then its rows from top to bottom,
+# "#" for a pixel and "_" for none. Capitals fill the 7 rows above the baseline. "@2" starts two rows lower, where small
+# letters do; rows 8 and 9 hang below. One pixel is a tenth of the font size, so sizes 20, 30, 40 are perfectly sharp.
+function Get-Outline([string[]]$rows, [int]$first, [int]$left) {
+    for ($y = 0; $y -lt $rows.Count; $y++) {
+        foreach ($run in [regex]::Matches($rows[$y], '#+')) {
+            $x0 = 100 * ($left + $run.Index); $x1 = $x0 + 100 * $run.Length; $low = 100 * (6 - $first - $y); $high = $low + 100
+            "| $x0,$low $x0,$high $x1,$high $x1,$low"
+        }
+    }
+}
+$font = New-Object AllDoneFont
+$drawn = New-Object 'Collections.Generic.Dictionary[string,object]' # letters differ by case
+foreach ($line in (Get-Content (Join-Path $PSScriptRoot 'pixel-font.txt') | Where-Object { $_ })) {
+    $part = $line.Split(' ')
+    $first = if ($part[1][0] -eq '@') { [int]$part[1].Substring(1) } else { 0 }
+    $rows = $part[-1].Split(',')
+    $key = if ($part[0] -match '^U\+') { [string][char][Convert]::ToInt32($part[0].Substring(2), 16) } else { $part[0] }
+    $drawn[$key] = @{ rows = $rows; first = $first; wide = ($rows | Measure-Object Length -Maximum).Maximum }
+}
+foreach ($key in @($drawn.Keys)) {
+    if ($key.Length -gt 1) { continue }
+    $g = $drawn[$key]
+    $font.Read(('U+{0:X4} {1} {2}' -f [int][char]$key, (100 * $g.wide + 100), ((Get-Outline $g.rows $g.first 0) -join ' ')).Trim())
+}
+foreach ($code in 0xC0..0x17F) {
+    $two = ([string][char]$code).Normalize([Text.NormalizationForm]::FormD)
+    if ($two.Length -ne 2) { continue }
+    $mark = 'mark{0:X4}' -f [int]$two[1]
+    if (-not $drawn.ContainsKey($mark) -or -not $drawn.ContainsKey([string]$two[0])) { continue }
+    $g = if ($two[0] -ceq 'i') { $drawn[[string][char]0x131] } else { $drawn[[string]$two[0]] }
+    $m = $drawn[$mark]
+    $wide = [Math]::Max($g.wide, $m.wide)
+    # accents stand right above the letter, the cedilla hangs below it
+    $first = if ($two[1] -eq [char]0x327) { 7 } elseif ($g.first -gt 0) { -1 } else { -3 }
+    $all = @(Get-Outline $g.rows $g.first ([Math]::Floor(($wide - $g.wide) / 2))) + @(Get-Outline $m.rows $first ([Math]::Floor(($wide - $m.wide) / 2)))
+    $font.Read(('U+{0:X4} {1} {2}' -f $code, (100 * $wide + 100), ($all -join ' ')))
+}
+$font.Save((Join-Path $PSScriptRoot 'pixel.ttf'), 0, 'allDone Pixel', 800, 200)

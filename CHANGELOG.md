@@ -2,6 +2,23 @@
 
 Fixes raise the last number (1.0.1), new features the middle one (1.1.0), and changes that break things the first one (2.0.0).
 
+## Unreleased (planned as 1.2.0)
+
+### Added
+- Write the rarity of each achievement in a JSON file, with `"rarity": 4.5`. Importing the file again updates them.
+- Export the achievements of a game as a JSON file, icons and rarities included, to share them. Your progress is not in it.
+- The numbers on the Stats page can be clicked: games and completed open the library, unlocked and to go open a list you can search.
+- Choose a year in "Unlocked per month".
+- The game you are playing shimmers in the sidebar.
+- Secrets are hidden somewhere in the app.
+
+### Changed
+- Themes are in a list you can scroll in Settings.
+- Completed covers are now a negative in the colours of the theme: blue in Brutalist and Windows XP, a pastel rainbow in Glass.
+- The shine on games in progress follows the theme too: orange in Brutalist, red in Windows XP, white in Glass.
+- "Add games" is at the bottom of the sidebar.
+- The Guide button searches the web when the achievements of a game are not Steam's own.
+
 ## 1.1.0 - 2026-12-26
 
 ### Added

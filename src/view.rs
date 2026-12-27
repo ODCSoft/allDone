@@ -1,6 +1,6 @@
 //! Cover library, game page, icon buttons and notes.
 use super::*;
-use egui::{pos2, Align2, FontId, Rect, Shape, Stroke};
+use egui::{pos2, Align2, Rect, Shape, Stroke};
 
 
 /// Drawn icon, so no icon font is needed.
@@ -52,6 +52,9 @@ pub fn glyph(p: &egui::Painter, kind: &str, c: egui::Pos2, col: Color32) {
 /// Trophy tile for achievements that have no picture of their own.
 pub fn placeholder(ui: &mut egui::Ui, has: bool) {
     let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
+    trophy(ui, r, has);
+}
+pub fn trophy(ui: &egui::Ui, r: Rect, has: bool) {
     let (fill, col) = if has { (Color32::from_rgb(40, 56, 120), Color32::WHITE) } else { (Color32::from_gray(34), Color32::from_gray(95)) };
     let (p, c, s) = (ui.painter(), r.center(), Stroke::new(2.0, col));
     let at = |x: f32, y: f32| c + vec2(x, y);
@@ -61,10 +64,30 @@ pub fn placeholder(ui: &mut egui::Ui, has: bool) {
     p.line_segment([at(0.0, 3.0), at(0.0, 10.0)], s);
     p.line_segment([at(-7.0, 11.0), at(7.0, 11.0)], s);
 }
+const WHOLE: Rect = Rect { min: pos2(0.0, 0.0), max: pos2(1.0, 1.0) };
+fn pixel_cover(ui: &egui::Ui, file: &std::path::Path, r: Rect, finished: bool) -> bool {
+    let Some(t) = pixel::art(ui.ctx(), file, r.size(), pixel::COVER, finished) else { return false };
+    ui.painter().image(t.id(), r, WHOLE, Color32::WHITE);
+    true
+}
+/// Picture of an achievement.
+pub fn paint_icon(ui: &egui::Ui, file: &std::path::Path, r: Rect, most: f32, tint: Color32) {
+    if !pixel::on() { return egui::Image::new(format!("file://{}", file.display())).rounding(theme::icon_corner(ui).min(most)).tint(tint).paint_at(ui, r); }
+    if !ui.is_rect_visible(r) { return; }
+    if let Some(t) = pixel::art(ui.ctx(), file, r.size(), pixel::ICON, false) { ui.painter().image(t.id(), r, WHOLE, tint); }
+}
+pub fn icon(ui: &mut egui::Ui, file: &std::path::Path, tint: Color32) {
+    if pixel::on() {
+        let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
+        return paint_icon(ui, file, r, 0.0, tint);
+    }
+    ui.add(egui::Image::new(format!("file://{}", file.display())).fit_to_exact_size(vec2(44.0, 44.0)).rounding(theme::icon_corner(ui)).tint(tint));
+}
 /// Draws the cover cropped to fill the whole case.
 pub fn fill_cover(ui: &egui::Ui, id: &str, r: Rect, round: egui::Rounding) -> bool {
     let file = cover_file(id);
     if !file.exists() { return false; }
+    if pixel::on() { return pixel_cover(ui, &file, r, false); }
     let uri = format!("file://{}", file.display());
     let Ok(egui::load::TexturePoll::Ready { texture }) = ui.ctx().try_load_texture(&uri, Default::default(), Default::default()) else { return false };
     let k = (r.width() / r.height()) / (texture.size.x / texture.size.y);
@@ -77,17 +100,14 @@ impl App {
     pub fn opt(&self, key: &str) -> bool { self.d["settings"]["opt"][key].as_bool().unwrap_or(true) }
     fn cover_art(&mut self, ui: &egui::Ui, id: &str, r: Rect, finished: bool, round: egui::Rounding) -> bool {
         if !(finished && self.opt("exclude")) { return fill_cover(ui, id, r, round); }
+        if pixel::on() { return pixel_cover(ui, &cover_file(id), r, true); }
         if !self.excluded.contains_key(id) {
             let Some(img) = fs::read(cover_file(id)).ok().and_then(|b| image::load_from_memory(&b).ok()) else { return false };
             let mut img = img.thumbnail(300, 450).into_rgba8();
             let (w, h) = img.dimensions();
             for (x, y, px) in img.enumerate_pixels_mut() {
-                // difference with a blue to platinum layer, at 70% strength
-                let k = (x as f32 / w as f32 + y as f32 / h as f32) / 2.0;
-                for (n, (a, b)) in [(30.0, 150.0), (80.0, 170.0), (230.0, 200.0)].into_iter().enumerate() {
-                    let (base, top) = (px[n] as f32, a + (b - a) * k);
-                    px[n] = (base + 0.7 * ((base - top).abs() - base)).clamp(0.0, 255.0) as u8;
-                }
+                let c = fx::negative([px[0], px[1], px[2]], (x as f32 / w as f32 + y as f32 / h as f32) / 2.0);
+                *px = image::Rgba([c.r(), c.g(), c.b(), px[3]]);
             }
             let color = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], img.as_raw());
             self.excluded.insert(id.to_string(), ui.ctx().load_texture(id, color, Default::default()));
@@ -101,24 +121,39 @@ impl App {
     pub fn settings_window(&mut self, ctx: &egui::Context) {
         let mut open = self.settings_open;
         theme::window(ctx, "Settings").open(&mut open).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Theme");
-                for l in &look::LOOKS {
-                    if ui.add(egui::SelectableLabel::new(look::look().key == l.key, l.label)).clicked() {
-                        self.d["settings"]["look"] = json!(l.key);
-                        self.save();
+            ui.set_width(if pixel::on() { 410.0 } else { 340.0 });
+            ui.label("Theme");
+            // the list opens on the theme in use
+            let (seen, frame) = (egui::Id::new("themes-seen"), ui.ctx().frame_nr());
+            let fresh = ui.data_mut(|m| m.get_temp::<u64>(seen).map_or(true, |f| f + 1 < frame));
+            ui.data_mut(|m| m.insert_temp(seen, frame));
+            theme::window_card(ui, theme::MENU_GAP, |ui| {
+                ui.set_width(ui.available_width());
+                egui::ScrollArea::vertical().id_source("themes").max_height(3.5 * (theme::TARGET + 4.0)).auto_shrink([false, true]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    for l in &look::LOOKS {
+                        if !self.offered(l.key) { continue; }
+                        let on = look::look().key == l.key;
+                        let line = ui.allocate_ui_with_layout(vec2(ui.available_width() - 8.0, theme::TARGET), egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(egui::SelectableLabel::new(on, l.label))).inner;
+                        if on && fresh { line.scroll_to_me(Some(egui::Align::Center)); }
+                        if line.clicked() {
+                            self.d["settings"]["look"] = json!(l.key);
+                            self.save();
+                        }
                     }
-                }
+                });
             });
-            for (key, label) in [("glow", "Glow on completed games"), ("shine", "Iridescent shine on completed games"),
-                ("exclude", "Difference effect on completed covers"), ("rarity", "Show rarity percentages"),
+            // a small window still reaches the last option
+            let room = (ctx.screen_rect().height() - 330.0).max(80.0);
+            egui::ScrollArea::vertical().id_source("options").max_height(room).auto_shrink([false, true]).show(ui, |ui| for (key, label) in [("glow", "Glow on completed games"), ("shine", "Iridescent shine on completed games"),
+                ("exclude", "Negative effect on completed covers"), ("rarity", "Show rarity percentages"),
                 ("drift", "Moving cover on the Stats page"), ("motion", "Animated transitions"), ("start_current", "Open Now playing when the app starts")] {
                 let mut on = self.opt(key);
                 if ui.checkbox(&mut on, label).changed() {
                     self.d["settings"]["opt"][key] = json!(on);
                     self.save();
                 }
-            }
+            });
         });
         self.settings_open = open;
     }
@@ -159,7 +194,7 @@ impl App {
         p.galley(pos2(whole.left() + 10.0, r.bottom() + 5.0), galley, Color32::WHITE);
         let base = whole.bottom() - 12.0;
         let info = if t > 0 { format!("{d}/{t}") } else { "No achievements".into() };
-        p.text(pos2(whole.left() + 10.0, base), Align2::LEFT_BOTTOM, info, FontId::proportional(13.0), theme::muted_ink());
+        p.text(pos2(whole.left() + 10.0, base), Align2::LEFT_BOTTOM, info, theme::text(13.0), theme::muted_ink());
         if t > 0 { p.text(pos2(whole.right() - 10.0, base), Align2::RIGHT_BOTTOM, percent(d, t), theme::brand(12.0), if d > 0 { fx::tone(d, t) } else { theme::muted_ink() }); }
         // round corners leave no room for a bar on the very edge
         let bar = if look.flat { Rect::from_min_max(pos2(whole.left(), whole.bottom() - 7.0), whole.right_bottom()) }
@@ -259,7 +294,7 @@ impl App {
                     ui.horizontal_wrapped(|ui| {
                         let name = self.name(&id);
                         if theme::action(ui, "globe", "Map", false, false).on_hover_text("Look for a MapGenie map").clicked() { stats::open_map(ui, &name); }
-                        if theme::action(ui, "book", "Guide", false, false).on_hover_text("Look for an achievement guide").clicked() { stats::open_guide(ui, &id, &name); }
+                        if theme::action(ui, "book", "Guide", false, false).on_hover_text("Look for an achievement guide").clicked() { stats::open_guide(ui, &id, &name, self.imported_count(&id) < all.len()); }
                         if theme::action(ui, "note", "Notes", false, false).on_hover_text("Notes and counters").clicked() { self.notes = Some(id.clone()); }
                         let on = self.grinding().as_deref() == Some(id.as_str());
                         if theme::action(ui, "star", "Now playing", on, false).on_hover_text(if on { "Remove from Now playing" } else { "Set as Now playing" }).clicked() {
@@ -272,6 +307,7 @@ impl App {
                         egui::popup_below_widget(ui, pop, &more, |ui| {
                             ui.set_min_width(260.0);
                             if ui.button("Import achievements...").clicked() { self.open_link(&id); }
+                            if !all.is_empty() && ui.button("Export as JSON...").on_hover_text("A file others can import. Your progress is not in it.").clicked() { self.export(&id); }
                             if self.imported_count(&id) > 0 && ui.button("Delete imported...").clicked() { self.confirm = Some(Confirm::Imported(id.clone())); }
                             if self.imported_count(&id) > 0 && self.lacks_rarity(&id) && ui.button("Find rarity").on_hover_text("Uses the same game on Steam, if there is one").clicked() { self.find_rarity(ui.ctx(), &id, true); }
                             if ui.button(if undo.is_some() { "Undo unlock all" } else { "Unlock all" }).clicked() {
@@ -346,7 +382,7 @@ impl App {
                         // locked icons sink into the card
                         let dim = if look::look().light { Color32::WHITE.gamma_multiply(0.38) } else { Color32::from_gray(90) };
                         let tint = theme::mix(dim, Color32::WHITE, lit);
-                        ui.add(egui::Image::new(format!("file://{}", p.display())).fit_to_exact_size(vec2(44.0, 44.0)).rounding(theme::icon_corner(ui)).tint(tint));
+                        icon(ui, &p, tint);
                     } else {
                         placeholder(ui, has);
                     }
@@ -509,9 +545,11 @@ impl App {
         if !self.excluded.contains_key(&key) {
             let Some(img) = fs::read(&file).ok().and_then(|b| image::load_from_memory(&b).ok()) else { return };
             // always the same size first, so every cover is blurred alike
-            let img = img.thumbnail(320, 480).blur(2.2).into_rgba8();
-            let color = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
-            self.excluded.insert(key.clone(), ui.ctx().load_texture(&key, color, Default::default()));
+            let (color, how) = if pixel::on() { (pixel::banner(&img), egui::TextureOptions::NEAREST) } else {
+                let img = img.thumbnail(320, 480).blur(2.2).into_rgba8();
+                (egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw()), Default::default())
+            };
+            self.excluded.insert(key.clone(), ui.ctx().load_texture(&key, color, how));
         }
         let texture = &self.excluded[&key];
         let size = texture.size_vec2();
@@ -571,6 +609,7 @@ pub fn rarity(a: &Value) -> Option<(String, String)> {
     let p = a["percent"].as_f64()?;
     Some(match a["percent_from"].as_str() {
         Some("Steam") => (format!("{p:.1}%"), "of the players on Steam".into()),
+        Some(extra::FILE) => (if p > 0.0 && p < 0.1 { "<0.1%".into() } else { format!("{p:.1}%") }, "of players, from your JSON file".into()),
         Some(site) => (if p < 1.0 { "<1%".into() } else { format!("{p:.0}%") }, format!("of the {site} members who track this game")),
         None => (format!("{p:.1}%"), "of the players on Steam".into()),
     })

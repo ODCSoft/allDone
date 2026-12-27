@@ -22,8 +22,8 @@ struct Composition { what: u32, data: *mut Accent, size: usize }
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 /// The app's window, once it exists.
 pub fn window() -> Option<isize> { Some(WINDOW.load(Ordering::Relaxed)).filter(|w| *w != 0) }
-/// Turns the blurred desktop and the round window corners on or off.
-pub fn see_through(on: bool) {
+/// Turns the blurred desktop and the round window corners on or off. A `bare` window has no corners or border from Windows at all.
+pub fn see_through(on: bool, bare: bool) {
     let Some(window) = window() else { return };
     unsafe {
         // not in the official headers, so it is looked up and may be missing
@@ -34,8 +34,10 @@ pub fn see_through(on: bool) {
             let mut accent = Accent { state: if on { ACRYLIC } else { 0 }, flags: 0, tint: 0x0100_0000, animation: 0 };
             set(window, &mut Composition { what: 19, data: &mut accent, size: std::mem::size_of::<Accent>() });
         }
-        let corners: u32 = if on { 2 } else { 0 };
+        let corners: u32 = if on { 2 } else if bare { 1 } else { 0 };
         DwmSetWindowAttribute(window, 33, (&corners as *const u32).cast(), 4);
+        let border: u32 = if bare { 0xFFFF_FFFE } else { 0xFFFF_FFFF };
+        DwmSetWindowAttribute(window, 34, (&border as *const u32).cast(), 4);
     }
 }
 /// Whether windows can blur what is behind them. Without it they are plain dark panes.

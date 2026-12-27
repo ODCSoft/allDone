@@ -20,8 +20,7 @@ pub fn tone(done: usize, total: usize) -> Color32 { look::look().tones[usize::fr
 pub fn fill(done: usize, total: usize) -> Color32 { look::look().fills[usize::from(total > 0 && done == total)] }
 /// Colour and strength of the finish at one point.
 pub fn shade(p: egui::Vec2, t: f32, warm: bool) -> ([f32; 3], f32) {
-    let stops = if warm { [[255.0, 90.0, 0.0], [255.0, 180.0, 0.0], [255.0, 240.0, 90.0], [255.0, 130.0, 0.0], [255.0, 90.0, 0.0]] }
-        else { [[20.0, 40.0, 200.0], [0.0, 220.0, 255.0], [245.0, 245.0, 250.0], [170.0, 110.0, 255.0], [20.0, 40.0, 200.0]] };
+    let stops = look::look().shine[usize::from(!warm)].map(|c| [c.r() as f32, c.g() as f32, c.b() as f32]);
     let warp = noise(p.x + t * 0.25, p.y - t * 0.18);
     let flow = noise(p.x * 0.8 + warp * 2.0 - t * 0.2, p.y * 0.8 + warp * 2.0);
     let k = (flow * 2.0 + (p.x + p.y) * 0.15 + t * 0.08).rem_euclid(1.0) * 4.0;
@@ -31,7 +30,7 @@ pub fn shade(p: egui::Vec2, t: f32, warm: bool) -> ([f32; 3], f32) {
 }
 /// Size of one shader "pixel", in points.
 pub const PIXEL: f32 = 8.0;
-fn block(m: &mut Mesh, r: Rect, colour: Color32) {
+pub fn block(m: &mut Mesh, r: Rect, colour: Color32) {
     let n = m.vertices.len() as u32;
     for p in [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()] { m.colored_vertex(p, colour); }
     m.add_triangle(n, n + 1, n + 2);
@@ -66,9 +65,19 @@ pub fn iridescent(r: Rect, t: f32, warm: bool) -> Shape {
     }
     Shape::mesh(m)
 }
+/// The same finish on a line of the sidebar, faint enough to read the text on it.
+pub fn shimmer(r: Rect, t: f32, warm: bool, strength: f32) -> Shape {
+    let mut s = iridescent(r, t, warm);
+    if let Shape::Mesh(m) = &mut s { for v in &mut m.vertices { v.color = v.color.gamma_multiply(strength); } }
+    s
+}
+/// Finished covers: the negative of the picture, in the colours of the theme.
+pub fn negative(px: [u8; 3], place: f32) -> Color32 {
+    look::cover_colour(1.0 - (0.299 * px[0] as f32 + 0.587 * px[1] as f32 + 0.114 * px[2] as f32) / 255.0, place)
+}
 /// Pixel glow: three rings of squares, with a bright run travelling around them.
 pub fn glow(p: &egui::Painter, r: Rect, t: f32) {
-    if !look::look().flat { return look::halo(p, r, t); }
+    if !look::look().flat && !pixel::on() { return look::halo(p, r, t); }
     let size = 5.0;
     let pulse = 0.65 + 0.35 * (t * 2.2).sin();
     let mut m = Mesh::default();
@@ -86,8 +95,8 @@ pub fn glow(p: &egui::Painter, r: Rect, t: f32) {
                 else { (0, count - i) };
             let spark = (1.0 - (head - i as f32).rem_euclid(count as f32) / 14.0).max(0.0);
             let strength = [0.9, 0.45, 0.18][ring] * pulse;
-            let base = Color32::from_rgb(60, 140, 255).gamma_multiply(strength);
-            let colour = if spark > 0.0 && ring == 0 { Color32::from_rgb(190, 225, 255).gamma_multiply(0.4 + 0.6 * spark) } else { base };
+            let [rest, run] = [look::look().glow[0], look::look().glow[1]];
+            let colour = if spark > 0.0 && ring == 0 { run.gamma_multiply(0.4 + 0.6 * spark) } else { rest.gamma_multiply(strength) };
             block(&mut m, Rect::from_min_size(o.left_top() + vec2(x as f32 * sx, y as f32 * sy), vec2(sx, sy)), colour);
         }
     }
@@ -157,15 +166,15 @@ impl App {
     /// "hello, NAME !" with the name opening the profile window.
     pub fn greeting(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.label(RichText::new("!").size(16.0).color(look::look().bar_ink));
+        ui.label(RichText::new("!").size(theme::size(16.0)).color(look::look().bar_ink));
         ui.add_space(5.0);
-        let name = RichText::new(self.who()).size(16.0).strong().color(look::look().bar_accent);
+        let name = RichText::new(self.who()).size(theme::size(16.0)).strong().color(look::look().bar_accent);
         if ui.add(egui::Button::new(name).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.rename_to = self.who();
             self.profiles_open = true;
         }
         ui.add_space(6.0);
-        ui.label(RichText::new("hello,").size(16.0).color(look::look().bar_ink));
+        ui.label(RichText::new("hello,").size(theme::size(16.0)).color(look::look().bar_ink));
     }
     fn switch(&mut self, who: String) {
         self.d["profile"] = json!(who);

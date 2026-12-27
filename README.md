@@ -71,18 +71,19 @@ So I built allDone: a place where my progress is mine to keep, and isn't rewritt
 - Sort the list by name or by rarity. Your choice is remembered.
 - See how rare each achievement is, when the source says so.
 - Write **notes** and add **counters** for collectibles, such as 30 / 500 orbs.
-- Look for an interactive map on MapGenie or an achievement guide in one click.
+- Look for an interactive map on MapGenie or an achievement guide in one click. Games without Steam achievements get a web search.
+- Share the list with **More → Export as JSON...**. Icons are included, your progress is not.
 - Unlock everything at once, with an undo.
 - Refresh a Steam game to pick up new achievements.
 
 ### ⭐ Now playing
 
-Pin the game you are taking to 100% and open the app straight on it.
+Pin the game you are taking to 100% and open the app straight on it. It shimmers in the sidebar, so it is easy to find.
 
 ### 📊 Stats
 
-- Overall completion, finished games, and achievements unlocked and left to go.
-- Achievements unlocked per month over the last 12 months.
+- Overall completion, finished games, and achievements unlocked and left to go. Click a number to see what is behind it.
+- Achievements unlocked per month, over the last 12 months or any year.
 - Your **10 rarest achievements**.
 - The games closest to 100%, and the progress of each franchise.
 
@@ -103,7 +104,7 @@ Use **+ Add games** for a new game, or **More → Import achievements...** on a 
 | **Steam** | Store search for new games, or the link of a Steam page for a game you already have | Steam players |
 | **Xbox** | Built-in search of 2,600+ Xbox 360 and Xbox One games, up to March 2019 | Borrowed from Steam when the same game is there with the same achievements |
 | **PlayStation** | The link of a [TrueTrophies](https://www.truetrophies.com/) game page | TrueTrophies members |
-| **Other** | A TrueTrophies or Steam link, a JSON file, or a list typed by hand when adding a game | Borrowed from Steam when possible |
+| **Other** | A TrueTrophies or Steam link, a JSON file, or a list typed by hand when adding a game | Written in your JSON file, or borrowed from Steam when possible |
 
 - Importing into a game never removes your ticks. Achievements with the same name are not duplicated.
 - Something wrong with an import? **More → Delete imported...** removes it all and leaves Steam's own achievements alone.
@@ -114,17 +115,22 @@ Use **+ Add games** for a new game, or **More → Import achievements...** on a 
 
 ### Your own JSON file
 
-Choose it in the **Other** tab, or drop it on the window. Descriptions and icons are optional, and an icon can be a web link or a file next to the JSON. See [example.json](example.json).
+Choose it in the **Other** tab, or drop it on the window. Only the name is required. See [example.json](example.json).
 
 ```json
 {
   "name": "My Game",
   "achievements": [
-    { "name": "First Steps", "description": "Finish the tutorial", "icon": "icons/first.png" },
+    { "name": "First Steps", "description": "Finish the tutorial", "icon": "icons/first.png", "rarity": 92.4 },
     "Just a name works too"
   ]
 }
 ```
+
+- **icon**: a web link, or a file next to the JSON.
+- **rarity**: the percentage of players who have the achievement, from 0 to 100. `4.5` and `"4.5%"` both work.
+- To change rarities later, edit the file and import it again: its rarities replace the ones in the game, and your ticks stay.
+- Achievements without a rarity get Steam's when the same game is there.
 
 ## ⚡ Shortcuts
 

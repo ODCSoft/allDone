@@ -6,6 +6,9 @@ mod glass;
 mod icon;
 mod link;
 mod look;
+mod pixel;
+mod secret;
+mod silver;
 mod stats;
 mod theme;
 mod view;
@@ -75,13 +78,14 @@ struct App {
     editing: Option<(String, String, Vec<String>)>, // old name, new name, games
     importing: bool, new_game: fx::NewGame, link: link::Link, drag_y: f32, being: bool, stats: bool, settings_open: bool, excluded: std::collections::HashMap<String, egui::TextureHandle>, notes: Option<String>, loading: Option<(String, f32)>, profiles_open: bool, rename_to: String,
     filter: usize, undo: Option<(String, String, Vec<String>)>, confirm: Option<Confirm>, new_profile: String, status: String,
+    secret: secret::Secret, pile: Option<stats::Pile>, pile_find: String, year: Option<i64>, // None: the last 12 months
 }
 
 impl App {
     fn blank(d: Value, tx: mpsc::Sender<Msg>, rx: mpsc::Receiver<Msg>) -> Self {
         App { d, tx, rx, tab: 0, game: None, folder: None, find: String::new(), adding: false, term: String::new(),
               results: vec![], basket: vec![], editing: None, filter: 0, undo: None, confirm: None,
-              new_profile: String::new(), status: String::new(), importing: false, new_game: Default::default(), link: Default::default(), drag_y: 0.0, being: false, stats: false, settings_open: false, excluded: Default::default(), notes: None, loading: None, profiles_open: false, rename_to: String::new() }
+              new_profile: String::new(), status: String::new(), importing: false, new_game: Default::default(), link: Default::default(), drag_y: 0.0, being: false, stats: false, settings_open: false, excluded: Default::default(), notes: None, loading: None, profiles_open: false, rename_to: String::new(), secret: Default::default(), pile: None, pile_find: String::new(), year: None }
     }
     fn new(cc: &eframe::CreationContext) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
@@ -227,8 +231,16 @@ impl App {
         let hot = theme::glide(ui.ctx(), id.with("hot"), r.hovered() || r.has_focus());
         let on = theme::glide(ui.ctx(), id.with("on"), open);
         let look = look::look();
-        let round = if look.key == "glass" { theme::corner(ui) } else { 0.0 };
+        let round = if matches!(look.key, "glass" | "chrome") { theme::corner(ui).min(8.0) } else { 0.0 };
         ui.painter().rect_filled(rect, round, theme::mix(theme::mix(look.row[0], look.row[1], hot), look.row[2], on));
+        // the game being played shimmers; a closed franchise does it for the game it hides
+        if let Some(playing) = self.grinding().filter(|g| ids.contains(g) && self.opt("shine") && ui.is_rect_visible(rect)) {
+            let (d, t) = self.count(&[playing]);
+            let time = ui.input(|i| i.time) as f32;
+            let under_way = t == 0 || d < t;
+            ui.painter().add(fx::shimmer(rect, time, under_way, if silver::on() { 1.0 } else { 0.6 } * (1.0 - fold.unwrap_or(0.0))));
+            if ui.input(|i| i.focused) { ui.ctx().request_repaint_after(std::time::Duration::from_millis(50)); }
+        }
         if let Some(k) = fold {
             // the arrow turns from right to down
             let (sin, cos) = (k * std::f32::consts::FRAC_PI_2).sin_cos();
@@ -237,7 +249,8 @@ impl App {
         }
         ui.painter().galley(egui::pos2(rect.left() + before, rect.center().y - text_line.size().y / 2.0), text_line, theme::ink());
         if ui.is_rect_visible(r.rect) {
-            ui.painter().rect_filled(egui::Rect::from_min_size(rect.left_top() + vec2(0.0, 4.0), vec2(5.0, r.rect.height() - 8.0)), 0.0, mark);
+            if pixel::on() && hot.max(on) > 0.5 { pixel::cursor(ui.painter(), rect, 1.0); }
+            else { ui.painter().rect_filled(egui::Rect::from_min_size(rect.left_top() + vec2(0.0, 4.0), vec2(5.0, r.rect.height() - 8.0)), 0.0, mark); }
             let right = view::percent(d, t);
             let ink = if d > 0 { fx::tone(d, t) } else { theme::muted_ink() };
             ui.painter().text(r.rect.right_center() - vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, right, theme::brand(12.0), ink);
@@ -265,10 +278,10 @@ impl App {
         if theme::action(ui, "star", "Now playing", self.being && !self.stats, true).clicked() { self.being = true; self.stats = false; }
         if theme::action(ui, "chart", "Stats", self.stats, true).clicked() { self.stats = true; }
         if theme::action(ui, "gear", "Settings", self.settings_open, true).clicked() { self.settings_open = !self.settings_open; }
-        ui.add_space(8.0);
-        if ui.add(theme::primary("+ Add games").min_size(vec2(ui.available_width(), 40.0))).on_hover_text("Ctrl+N").clicked() { self.adding = true; }
         ui.add_space(10.0);
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        // the list leaves room for the button under it
+        let room = (ui.available_height() - 40.0 - 16.0).max(40.0);
+        egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(room).show(ui, |ui| {
             let mut used = vec![];
             if let Some(p) = egui::DragAndDrop::payload::<(String, String, String)>(ui.ctx()) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -312,7 +325,10 @@ impl App {
                 let job = self.title(&id, "", 14.0);
                 if self.row(ui, "", &id, job, None) { self.game = Some(id); self.being = false; self.stats = false; }
             }
+            self.secret_row(ui);
         });
+        ui.add_space(6.0);
+        if ui.add(theme::primary("+ Add games").min_size(vec2(ui.available_width(), 40.0))).on_hover_text("Ctrl+N").clicked() { self.adding = true; }
     }
     fn home(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
@@ -347,7 +363,8 @@ impl App {
                 ui.menu_button("Edit", |ui| self.folder_menu(ui, &f));
             });
         }
-        if items.is_empty() {
+        let secret = self.tab == 0 && self.folder.is_none() && self.any_secret() && "secret".contains(&q);
+        if items.is_empty() && !secret {
             if !q.is_empty() {
                 theme::empty(ui, "Nothing found", "No title matches your search.");
                 if ui.button("Clear search").clicked() { self.find.clear(); }
@@ -366,6 +383,7 @@ impl App {
             egui::Frame::none().inner_margin(12.0).show(ui, |ui| ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(18.0, 18.0);
                 for key in &items { self.tile(ui, key, folders); }
+                if secret { self.secret_tile(ui); }
             }));
             theme::list_end(ui);
         });
@@ -446,7 +464,7 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) { self.draw(ctx); }
-    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] { if look::look().key == "glass" { [0.0; 4] } else { look::look().bg.to_normalized_gamma_f32() } }
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] { if matches!(look::look().key, "glass" | "chrome") { [0.0; 4] } else { look::look().bg.to_normalized_gamma_f32() } }
 }
 
 impl App {
@@ -468,12 +486,15 @@ impl App {
                 Msg::Progress(p) => self.loading = p,
             }
         }
-        look::choose(ctx, &s(&self.d["settings"]["look"]));
+        // finished covers are kept in the colours of the theme
+        if look::choose(ctx, &s(&self.d["settings"]["look"])) { self.excluded.clear(); }
         theme::set_motion(ctx, self.opt("motion"));
+        self.listen(ctx);
         look::backdrop(ctx);
+        look::leave_room(ctx);
         let lines = look::look().flat;
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            if self.confirm.take().is_some() {} else if self.link.close() {} else if self.profiles_open { self.profiles_open = false; } else if self.settings_open { self.settings_open = false; } else if self.stats { self.stats = false; } else if self.being { self.being = false; } else if self.importing { self.importing = false; } else if self.adding { self.adding = false; } else if self.editing.take().is_none() && self.game.take().is_none() { self.folder = None; }
+            if self.confirm.take().is_some() {} else if self.secret.open.take().is_some() {} else if self.pile.take().is_some() {} else if self.link.close() {} else if self.profiles_open { self.profiles_open = false; } else if self.settings_open { self.settings_open = false; } else if self.stats { self.stats = false; } else if self.being { self.being = false; } else if self.importing { self.importing = false; } else if self.adding { self.adding = false; } else if self.editing.take().is_none() && self.game.take().is_none() { self.folder = None; }
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::N)) { self.adding = true; }
         egui::TopBottomPanel::bottom("status").show_separator_line(lines).show(ctx, |ui| ui.horizontal(|ui| {
@@ -488,7 +509,7 @@ impl App {
             .show(ctx, |ui| {
                 look::sidebar(ui);
                 theme::set_corner(ui, look::in_sidebar());
-                ui.horizontal(|ui| { ui.set_height(48.0); extra::drag_bar(ui); extra::logo(ui); });
+                ui.horizontal(|ui| { ui.set_height(48.0); extra::drag_bar(ui); self.logo(ui); });
                 self.sidebar(ui)
             });
         egui::TopBottomPanel::top("top").show_separator_line(lines).exact_height(52.0).show(ctx, |ui| { look::title_bar(ui); extra::drag_bar(ui); ui.horizontal_centered(|ui| {
@@ -508,11 +529,12 @@ impl App {
                 ui.set_clip_rect(seen);
             }
             let game = self.game.clone().filter(|id| self.mine().contains(id));
-            let page = if self.stats { "stats" } else if self.being { "playing" } else { game.as_deref().unwrap_or("library") };
+            let page = if self.stats { "stats" } else if self.being { "playing" } else if self.secrets_open() { "secret page" } else { game.as_deref().unwrap_or("library") };
             theme::appear(ui, "page", page);
             match game {
                 _ if self.stats => self.stats_page(ui),
                 _ if self.being => self.being_done(ui),
+                _ if self.secrets_open() => self.secret_page(ui),
                 Some(id) => self.game_view(ui, id),
                 None => self.home(ui),
             }
@@ -524,9 +546,12 @@ impl App {
         self.link_window(ctx);
         self.notes_window(ctx);
         self.settings_window(ctx);
+        self.pile_window(ctx);
+        self.secret_window(ctx);
         self.confirm_window(ctx);
         theme::raise_windows(ctx);
         look::finish(ctx);
+        look::rim(ctx);
         extra::resize_edges(ctx);
     }
 }

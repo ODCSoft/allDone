@@ -168,10 +168,10 @@ fn steam_rarity(id: &str, name: &str, names: &[String]) -> std::collections::Has
 /// Reads a JSON list. Its icons are copied or downloaded into the app's folder.
 pub fn read_file(path: &std::path::Path, ctx: &egui::Context) -> Result<Found, String> {
     let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let (name, mut all) = fs::read_to_string(path).ok().and_then(|t| extra::parse(&t, &stem))
+    let (name, mut all, note) = fs::read_to_string(path).ok().and_then(|t| extra::parse(&t, &stem))
         .ok_or("That file has no achievements I can read (see example.json).")?;
     extra::load_icons(&mut all, path, ctx);
-    finish(Found { name, all, ..Default::default() })
+    finish(Found { name, all, note, ..Default::default() })
 }
 
 impl Link {
@@ -218,7 +218,7 @@ impl App {
         });
     }
     fn file_button(&mut self, ui: &mut egui::Ui, game: &Option<String>) {
-        let pick = ui.add_enabled(!self.link.busy, egui::Button::new("Choose a JSON file...")).on_hover_text("Your own list, in the format of example.json");
+        let pick = ui.add_enabled(!self.link.busy, egui::Button::new("Choose a JSON file...")).on_hover_text("Each achievement has a name and, if you like, a description, an icon and a rarity:\n{ \"name\": \"Collector\", \"description\": \"Find all coins\", \"icon\": \"coin.png\", \"rarity\": 4.5 }");
         if pick.clicked() {
             if let Some(p) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() { self.linked(game.clone(), read_file(&p, ui.ctx())); }
         }
