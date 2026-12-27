@@ -2,7 +2,7 @@
 
 Fixes raise the last number (1.0.1), new features the middle one (1.1.0), and changes that break things the first one (2.0.0).
 
-## Unreleased (planned as 1.2.0)
+## 1.2.0 - 2026-12-27
 
 ### Added
 - Write the rarity of each achievement in a JSON file, with `"rarity": 4.5`. Importing the file again updates them.
