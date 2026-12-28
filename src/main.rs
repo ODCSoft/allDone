@@ -102,8 +102,9 @@ impl App {
         if keys(&d["profiles"]).is_empty() { d["profiles"] = json!({"Default": {"games": {}}}); }
         if d["profiles"].get(s(&d["profile"])).is_none() { d["profile"] = json!(keys(&d["profiles"])[0]); }
         if let Some(m) = d["settings"].as_object_mut() { m.retain(|k, _| k != "xbl_key"); }
+        let moved = secret::split_by_profile(&mut d);
         glass::prepare(cc);
-        look::choose(&cc.egui_ctx, &s(&d["settings"]["look"]));
+        look::choose(&cc.egui_ctx, &secret::worn(&d["profiles"][s(&d["profile"])]));
         let (tx, rx) = mpsc::channel();
         let owned: Vec<String> = keys(&d["games"]).into_iter().filter(|i| keys(&d["profiles"]).iter().any(|p| d["profiles"][p]["games"].get(i).is_some())).collect();
         let (ids, t, ctx) = (owned, tx.clone(), cc.egui_ctx.clone());
@@ -112,6 +113,7 @@ impl App {
         });
         let being = d["profiles"][s(&d["profile"])]["beingDone"].is_string();
         let mut app = App::blank(d, tx, rx);
+        if moved { app.save(); }
         app.being = being && app.opt("start_current");
         app.clean_pictures();
         app
@@ -487,7 +489,7 @@ impl App {
             }
         }
         // finished covers are kept in the colours of the theme
-        if look::choose(ctx, &s(&self.d["settings"]["look"])) { self.excluded.clear(); }
+        if look::choose(ctx, &secret::worn(self.prof())) { self.excluded.clear(); }
         theme::set_motion(ctx, self.opt("motion"));
         self.listen(ctx);
         look::backdrop(ctx);

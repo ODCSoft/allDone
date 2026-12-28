@@ -47,7 +47,7 @@ So I built allDone: a place where my progress is mine to keep, and isn't rewritt
 <td width="50%" valign="top">
 <img src="docs/images/profiles.gif" alt="Switching between two profiles" width="100%">
 <h3>👤 Profiles</h3>
-<p>Each profile keeps its own games, progress, notes and franchises.</p>
+<p>Each profile keeps its own games, progress, notes, franchises and theme.</p>
 </td>
 <td width="50%" valign="top">
 <img src="docs/images/interface.gif" alt="Opening a franchise, the Stats page and the settings" width="100%">

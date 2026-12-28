@@ -2,6 +2,11 @@
 
 Fixes raise the last number (1.0.1), new features the middle one (1.1.0), and changes that break things the first one (2.0.0).
 
+## 1.2.1 - 2026-12-28
+
+### Fixed
+- Each profile has its own theme and its own secrets.
+
 ## 1.2.0 - 2026-12-27
 
 ### Added

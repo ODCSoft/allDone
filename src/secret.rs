@@ -17,6 +17,24 @@ const PAGE: &str = "secret";
 #[derive(Default)]
 pub struct Secret { taps: u32, last: Option<f64>, waiting: bool, typed: Vec<Key>, /** The one its window is about. */ pub open: Option<usize> }
 
+/// Up to 1.2.0 the theme and the secrets were shared by every profile. The secrets go to the profile in use, and so does a theme
+/// they gave; a theme anyone can choose goes to everyone. True when something moved.
+pub fn split_by_profile(d: &mut Value) -> bool {
+    let who = s(&d["profile"]);
+    let Some(shared) = d["settings"].as_object_mut() else { return false };
+    let (look, found) = (shared.remove("look"), shared.remove("secrets"));
+    let moved = look.is_some() || found.is_some();
+    for p in keys(&d["profiles"]) {
+        let to = &mut d["profiles"][&p];
+        if let Some(f) = found.as_ref().filter(|_| p == who && to["secrets"].is_null()) { to["secrets"] = f.clone(); }
+        if let Some(l) = look.as_ref().filter(|_| to["look"].is_null()) { if offers(to, &s(l)) { to["look"] = l.clone(); } }
+    }
+    moved
+}
+fn offers(profile: &Value, look: &str) -> bool { ALL.iter().find(|h| h.look == look).map_or(true, |h| profile["secrets"][h.key].is_number()) }
+/// The theme a profile chose, never one it has not unlocked.
+pub fn worn(profile: &Value) -> String { Some(s(&profile["look"])).filter(|l| offers(profile, l)).unwrap_or_default() }
+
 fn turned(points: &[(f32, f32)], r: Rect, angle: f32) -> Vec<Pos2> {
     let (sin, cos) = angle.sin_cos();
     points.iter().map(|(x, y)| {
@@ -68,16 +86,16 @@ fn line(ui: &mut egui::Ui, text: &str, open: bool) -> bool {
 }
 
 impl App {
-    fn found(&self, key: &str) -> bool { self.d["settings"]["secrets"][key].is_number() }
+    fn found(&self, key: &str) -> bool { self.prof()["secrets"][key].is_number() }
     pub fn any_secret(&self) -> bool { !self.secrets().is_empty() }
     /// Themes in the settings: a hidden one only shows up once it is unlocked.
-    pub fn offered(&self, look: &str) -> bool { ALL.iter().find(|h| h.look == look).map_or(true, |h| self.found(h.key)) }
-    /// The ones found, and when.
+    pub fn offered(&self, look: &str) -> bool { offers(self.prof(), look) }
+    /// The ones this profile found, and when.
     fn secrets(&self) -> Vec<(usize, f64)> {
-        ALL.iter().enumerate().filter_map(|(i, h)| Some((i, self.d["settings"]["secrets"][h.key].as_f64()?))).collect()
+        ALL.iter().enumerate().filter_map(|(i, h)| Some((i, self.prof()["secrets"][h.key].as_f64()?))).collect()
     }
     fn unlock(&mut self, key: &str) {
-        self.d["settings"]["secrets"][key] = json!(now());
+        self.prof_mut()["secrets"][key] = json!(now());
         self.save();
     }
     /// One key of the code. True for the one that completes it.
@@ -245,7 +263,7 @@ impl App {
                 }
             });
         });
-        if wear { self.d["settings"]["look"] = json!(theme_key); self.save(); }
+        if wear { self.prof_mut()["look"] = json!(theme_key); self.save(); }
         if !open || close || wear { self.secret.open = None; }
     }
 }
@@ -281,6 +299,33 @@ mod tests {
         // the space bar alone does nothing more
         app.secret.open = None;
         assert!(!app.press(Key::Space) && app.secret.open.is_none());
+    }
+    #[test]
+    fn each_profile_has_its_own_theme_and_secrets() {
+        let mut app = app();
+        app.d = json!({"games": {}, "settings": {}, "profile": "a", "profiles": {"a": {"games": {}}, "b": {"games": {}}}});
+        for n in 1..=TAPS { app.tap(n as f64); }
+        app.prof_mut()["look"] = json!("chrome");
+        for n in 0..3 { app.press(CODE[n]); }
+        app.switch("b".into());
+        assert!(!app.any_secret() && !app.offered("chrome") && worn(app.prof()).is_empty());
+        // clicks, keys and an unlocking animation do not follow to the other profile
+        assert!(app.secret.taps == 0 && app.secret.typed.is_empty() && !app.secret.waiting);
+        app.prof_mut()["look"] = json!("xp");
+        app.switch("a".into());
+        assert!(app.found("o") && worn(app.prof()) == "chrome");
+        assert_eq!(worn(&json!({"look": "chrome"})), "");
+    }
+    #[test]
+    fn an_older_save_is_split_by_profile() {
+        let old = |look: &str| json!({"settings": {"look": look, "opt": {"glow": true}, "secrets": {"o": 5.0}}, "profile": "a", "profiles": {"a": {"games": {"1": {}}}, "b": {"games": {}}}});
+        let mut d = old("chrome");
+        assert!(split_by_profile(&mut d));
+        assert_eq!(d, json!({"settings": {"opt": {"glow": true}}, "profile": "a", "profiles": {"a": {"games": {"1": {}}, "look": "chrome", "secrets": {"o": 5.0}}, "b": {"games": {}}}}));
+        assert!(!split_by_profile(&mut d));
+        let mut d = old("xp");
+        split_by_profile(&mut d);
+        assert_eq!((worn(&d["profiles"]["a"]), worn(&d["profiles"]["b"])), ("xp".into(), "xp".into()));
     }
     #[test]
     fn the_code_is_not_read_from_text_fields() {

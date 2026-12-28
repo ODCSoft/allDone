@@ -137,7 +137,7 @@ impl App {
                         let line = ui.allocate_ui_with_layout(vec2(ui.available_width() - 8.0, theme::TARGET), egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(egui::SelectableLabel::new(on, l.label))).inner;
                         if on && fresh { line.scroll_to_me(Some(egui::Align::Center)); }
                         if line.clicked() {
-                            self.d["settings"]["look"] = json!(l.key);
+                            self.prof_mut()["look"] = json!(l.key);
                             self.save();
                         }
                     }

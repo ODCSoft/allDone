@@ -176,8 +176,9 @@ impl App {
         ui.add_space(6.0);
         ui.label(RichText::new("hello,").size(theme::size(16.0)).color(look::look().bar_ink));
     }
-    fn switch(&mut self, who: String) {
+    pub fn switch(&mut self, who: String) {
         self.d["profile"] = json!(who);
+        self.secret = Default::default();
         (self.game, self.folder, self.undo) = (None, None, None);
         self.being = self.grinding().is_some();
         self.rename_to = self.who();
