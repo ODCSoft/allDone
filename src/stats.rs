@@ -12,16 +12,30 @@ fn guide(id: &str, name: &str, on_steam: bool) -> String {
 }
 pub fn open_guide(ui: &egui::Ui, id: &str, name: &str, on_steam: bool) { open(ui, guide(id, name, on_steam)); }
 pub fn open_true(ui: &egui::Ui, name: &str) { open(ui, if name.is_empty() { "https://www.truetrophies.com/".into() } else { format!("https://www.truetrophies.com/searchresults.aspx?search={}", enc(name)) }); }
-/// (year, month, day) of a Unix time, in UTC.
-fn date(ts: f64) -> (i64, i64, i64) {
-    let z = (ts / 86400.0) as i64 + 719468;
-    let doe = z.rem_euclid(146097);
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (yoe + z.div_euclid(146097) * 400 + i64::from(m <= 2), m, doy - (153 * mp + 2) / 5 + 1)
+/// Windows' SYSTEMTIME: year, month, day of the week, day, hour, minute, second, millisecond.
+type Clock = [u16; 8];
+/// Windows' TIME_ZONE_INFORMATION. The biases are minutes to add to get UTC.
+#[repr(C)]
+#[derive(Default)]
+struct Zone { bias: i32, winter_name: [u16; 32], winter: Clock, winter_bias: i32, summer_name: [u16; 32], summer: Clock, summer_bias: i32 }
+#[link(name = "kernel32")]
+extern "system" {
+    fn FileTimeToSystemTime(time: *const u64, utc: *mut Clock) -> i32;
+    fn SystemTimeToTzSpecificLocalTime(zone: *const Zone, utc: *const Clock, local: *mut Clock) -> i32;
 }
+/// (year, month, day) of a Unix time in a time zone, with the summer time of that day. No zone: the PC's own.
+fn date_in(zone: Option<&Zone>, ts: f64) -> (i64, i64, i64) {
+    let ticks = ((ts + 11_644_473_600.0) * 1e7) as u64; // 100 ns since 1601
+    let (mut utc, mut local) = ([0; 8], [0; 8]);
+    let ok = unsafe {
+        FileTimeToSystemTime(&ticks, &mut utc);
+        SystemTimeToTzSpecificLocalTime(zone.map_or(std::ptr::null(), |z| z), &utc, &mut local) != 0
+    };
+    let c = if ok { local } else { utc };
+    (c[0].into(), c[1].into(), c[3].into())
+}
+/// (year, month, day) of a Unix time, in local time.
+fn date(ts: f64) -> (i64, i64, i64) { date_in(None, ts) }
 /// Which list a number of the banner opens.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Pile { Unlocked, ToGo }
@@ -229,15 +243,24 @@ mod tests {
     use super::*;
     #[test]
     fn months_have_names() {
-        let (y, m, d) = date(1_798_200_000.0);
+        let utc = |ts| date_in(Some(&Zone::default()), ts);
+        let (y, m, d) = utc(1_798_200_000.0);
         assert_eq!((y, m, d), (2026, 12, 25));
         assert_eq!((MONTHS[(m + 11).rem_euclid(12) as usize], MONTHS[m.rem_euclid(12) as usize]), ("Dec", "Jan"));
-        assert_eq!((date(0.0), date(1_709_164_800.0)), ((1970, 1, 1), (2024, 2, 29)));
+        assert_eq!((utc(0.0), utc(1_709_164_800.0)), ((1970, 1, 1), (2024, 2, 29)));
+    }
+    #[test]
+    fn days_start_at_local_midnight() {
+        // Paris: the clocks change on the last Sunday of October and March
+        let paris = Zone { bias: -60, winter: [0, 10, 0, 5, 3, 0, 0, 0], summer: [0, 3, 0, 5, 2, 0, 0, 0], summer_bias: -60, ..Default::default() };
+        let days = [1_748_209_920.0, 1_748_213_520.0, 1_763_161_140.0, 1_763_161_260.0].map(|ts| date_in(Some(&paris), ts));
+        // 25 May 23:52, 26 May 00:52, 14 November 23:59, 15 November 00:01
+        assert_eq!(days, [(2025, 5, 25), (2025, 5, 26), (2025, 11, 14), (2025, 11, 15)]);
     }
     #[test]
     fn years_and_lists_count_the_right_achievements() {
         let (tx, rx) = mpsc::channel();
-        let (old, older) = (1_709_164_800.0, 1_704_067_200.0); // 29 February and 1 January 2024
+        let (old, older) = (1_709_208_000.0, 1_704_110_400.0); // noon on 29 February and 1 January 2024
         let d = json!({"profile": "p", "profiles": {"p": {"games": {"1": {"done": {"a": older, "b": old, "c": now(), "gone": 1.0}}}}},
             "games": {"1": {"name": "Game", "achievements": [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}, {"id": "c", "name": "C"}, {"id": "d", "name": "D"}]}}});
         let app = App::blank(d, tx, rx);

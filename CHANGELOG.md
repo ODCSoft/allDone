@@ -2,6 +2,11 @@
 
 Fixes raise the last number (1.0.1), new features the middle one (1.1.0), and changes that break things the first one (2.0.0).
 
+## Unreleased
+
+### Fixed
+- Dates follow your local time: an achievement unlocked just after midnight no longer shows the day before.
+
 ## 1.3.0 - 2026-12-29
 
 ### Added
