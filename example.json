@@ -2,8 +2,8 @@
   "name": "My Game",
   "achievements": [
     { "name": "First Steps", "description": "Finish the tutorial", "icon": "icons/first.png", "rarity": 92.4 },
-    { "name": "Collector", "description": "Find all 50 coins", "icon": "https://example.com/coin.png", "rarity": 4.5 },
-    { "name": "The End", "description": "Finish the story", "rarity": 38 },
+    { "name": "Collector", "description": "Find all 50 coins", "icon": "https://example.com/coin.png", "rarity": 4.5, "tags": ["missable"] },
+    { "name": "The End", "description": "Finish the story", "rarity": "uncommon" },
     "Just a name works too"
   ]
 }

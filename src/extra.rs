@@ -69,31 +69,36 @@ pub fn resize_edges(ctx: &egui::Context) {
     ctx.set_cursor_icon(cur);
     if down { ctx.send_viewport_cmd(Cmd::BeginResize(dir)); }
 }
-/// A percentage from 0 to 100, written 4.5, "4.5%" or "4,5 %".
-fn read_rarity(v: &Value) -> Option<f64> {
-    v.as_f64().or_else(|| v.as_str()?.trim().trim_end_matches('%').trim_end().replace(',', ".").parse().ok()).filter(|p| (0.0..=100.0).contains(p))
-}
+
 /// Accepts a list, or {"name": ..., "achievements": [...]}; items are names or objects.
 /// Gives the name of the game, its achievements, and a warning when some rarities make no sense.
 pub fn parse(text: &str, fallback: &str) -> Option<(String, Vec<Value>, String)> {
     let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     let items = v.as_array().or_else(|| v["achievements"].as_array())?;
     let name = v["name"].as_str().unwrap_or(fallback).to_string();
-    let mut wrong = 0;
+    let (mut wrong, mut unknown) = (0, 0);
     let all: Vec<Value> = items.iter().filter_map(|a| {
         let title = a.as_str().or_else(|| a["name"].as_str()).or_else(|| a["title"].as_str())?;
         let desc = a["desc"].as_str().or_else(|| a["description"].as_str()).unwrap_or("");
         let id = a["id"].as_str().map(String::from).unwrap_or_else(|| format!("j-{title}"));
         let mut new = json!({"id": id, "name": title, "desc": desc, "icon": s(&a["icon"])});
         // "percent" is the older name
-        let (rarity, from) = if a["rarity"].is_null() { (&a["percent"], &a["percent_from"]) } else { (&a["rarity"], &a["rarity_from"]) };
-        if let Some(p) = read_rarity(rarity) {
+        let (rare, from) = if a["rarity"].is_null() { (&a["percent"], &a["percent_from"]) } else { (&a["rarity"], &a["rarity_from"]) };
+        if let Some(p) = rarity::read(rare) {
             // "chosen" lasts until merge(): what the file says replaces what was there
             (new["percent"], new["percent_from"], new["chosen"]) = (json!(p), json!(from.as_str().unwrap_or(FILE)), json!(true));
-        } else if !rarity.is_null() { wrong += 1; }
+        } else if !rare.is_null() { wrong += 1; }
+        if !a["tags"].is_null() {
+            let (known, other) = tags::read(&a["tags"]);
+            unknown += other;
+            new["tags"] = json!(known);
+        }
         Some(new)
     }).collect();
-    let note = if wrong == 0 { String::new() } else { format!("{wrong} rarities were skipped: they must be a number from 0 to 100.") };
+    let mut note = vec![];
+    if wrong > 0 { note.push(format!("{wrong} rarities were skipped: use common, uncommon, rare, epic, legendary or mythic, or a percentage from 0 to 100.")); }
+    if unknown > 0 { note.push(format!("{unknown} tags were skipped: use missable, online or impossible.")); }
+    let note = note.join(" ");
     (!all.is_empty()).then_some((name, all, note))
 }
 /// Where a rarity comes from when the file does not say.
@@ -113,15 +118,19 @@ fn shared(game: &Value) -> Value {
             let from = a["percent_from"].as_str().unwrap_or("Steam");
             if from != FILE { out["rarity_from"] = json!(from); }
         }
+        if let Some(t) = a["tags"].as_array().filter(|t| !t.is_empty()) { out["tags"] = json!(t); }
         out
     }).collect();
     json!({"name": game["name"], "achievements": all})
 }
 impl App {
-    pub fn export(&mut self, id: &str) {
-        // characters Windows refuses in file names
+    /// The name of a game, without the characters Windows refuses in file names.
+    pub fn file_name(&self, id: &str) -> String {
         let name: String = self.name(id).chars().map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { ' ' } else { c }).collect();
-        let Some(to) = rfd::FileDialog::new().add_filter("JSON", &["json"]).set_file_name(format!("{}.json", name.split_whitespace().collect::<Vec<_>>().join(" "))).save_file() else { return };
+        name.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+    pub fn export(&mut self, id: &str) {
+        let Some(to) = rfd::FileDialog::new().add_filter("JSON", &["json"]).set_file_name(format!("{}.json", self.file_name(id))).save_file() else { return };
         let text = serde_json::to_string_pretty(&shared(&self.d["games"][id])).unwrap_or_default();
         self.status = match fs::write(&to, text) { Ok(()) => format!("Exported to {}", to.display()), Err(e) => format!("Could not export: {e}") };
     }
@@ -226,6 +235,7 @@ pub fn merge(all: &mut Vec<Value>, new: Vec<Value>) {
         match all.iter_mut().find(|x| s(&x["name"]).eq_ignore_ascii_case(&s(&a["name"]))) {
             Some(old) => {
                 if !s(&a["icon"]).is_empty() { old["icon"] = a["icon"].clone(); }
+                if !a["tags"].is_null() { old["tags"] = a["tags"].clone(); }
                 if (chosen || old["percent"].is_null()) && !a["percent"].is_null() { for k in ["percent", "percent_from"] { old[k] = a[k].clone(); } }
             }
             None => all.push(a),
@@ -258,7 +268,7 @@ mod tests {
     }
     #[test]
     fn rarity_is_read_from_the_file() {
-        let text = r#"[{"name": "A", "rarity": 4.5}, {"name": "B", "rarity": "12,5 %"}, {"name": "C", "rarity": "rare"}, {"name": "D", "rarity": 140},
+        let text = r#"[{"name": "A", "rarity": 4.5}, {"name": "B", "rarity": "12,5 %"}, {"name": "C", "rarity": "shiny"}, {"name": "D", "rarity": 140},
             {"name": "E", "percent": 3, "percent_from": "TrueTrophies"}, {"name": "F", "rarity": 0, "rarity_from": "Steam"}, "G"]"#;
         let (_, all, note) = parse(text, "x").unwrap();
         assert_eq!(all.iter().map(|a| a["percent"].as_f64()).collect::<Vec<_>>(), [Some(4.5), Some(12.5), None, None, Some(3.0), Some(0.0), None]);
@@ -274,6 +284,18 @@ mod tests {
         // exported and read again, it is the same
         let again = parse(&shared(&json!({"name": "G", "achievements": game})).to_string(), "x").unwrap().1;
         assert_eq!((again[0]["percent"].as_f64(), s(&again[0]["percent_from"]), s(&again[1]["percent_from"])), (Some(4.5), "file".into(), "Steam".into()));
+    }
+    #[test]
+    fn tags_travel_in_the_file() {
+        let (_, all, note) = parse(r#"[{"name": "A", "tags": ["Missable", "online", "hard"]}, {"name": "B", "tags": "impossible"}, {"name": "C", "tags": []}, "D"]"#, "x").unwrap();
+        assert_eq!([&all[0], &all[1], &all[2], &all[3]].map(|a| a["tags"].to_string()), [r#"["missable","online"]"#, r#"["impossible"]"#, "[]", "null"]);
+        assert!(note.starts_with("1 tags"), "{note}");
+        // the file decides when it says something about tags, and only then
+        let mut game: Vec<Value> = ["A", "C", "D"].map(|n| json!({"id": n, "name": n, "tags": ["online"]})).to_vec();
+        merge(&mut game, all);
+        assert_eq!(game.iter().map(|a| a["tags"].as_array().map_or(0, |t| t.len())).collect::<Vec<_>>(), [2, 0, 1, 1]);
+        let again = parse(&shared(&json!({"name": "G", "achievements": game})).to_string(), "x").unwrap().1;
+        assert_eq!((&again[0]["tags"], again[1]["tags"].is_null()), (&json!(["missable", "online"]), true));
     }
     #[test]
     fn the_example_file_is_right() {

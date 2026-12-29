@@ -218,7 +218,7 @@ impl App {
         });
     }
     fn file_button(&mut self, ui: &mut egui::Ui, game: &Option<String>) {
-        let pick = ui.add_enabled(!self.link.busy, egui::Button::new("Choose a JSON file...")).on_hover_text("Each achievement has a name and, if you like, a description, an icon and a rarity:\n{ \"name\": \"Collector\", \"description\": \"Find all coins\", \"icon\": \"coin.png\", \"rarity\": 4.5 }");
+        let pick = ui.add_enabled(!self.link.busy, egui::Button::new("Choose a JSON file...")).on_hover_text("Each achievement has a name and, if you like, a description, an icon and a rarity:\n{ \"name\": \"Collector\", \"description\": \"Find all coins\", \"icon\": \"coin.png\", \"rarity\": \"epic\" }");
         if pick.clicked() {
             if let Some(p) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() { self.linked(game.clone(), read_file(&p, ui.ctx())); }
         }

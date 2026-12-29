@@ -145,14 +145,24 @@ impl App {
             });
             // a small window still reaches the last option
             let room = (ctx.screen_rect().height() - 330.0).max(80.0);
-            egui::ScrollArea::vertical().id_source("options").max_height(room).auto_shrink([false, true]).show(ui, |ui| for (key, label) in [("glow", "Glow on completed games"), ("shine", "Iridescent shine on completed games"),
-                ("exclude", "Negative effect on completed covers"), ("rarity", "Show rarity percentages"),
+            egui::ScrollArea::vertical().id_source("options").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+              for (key, label) in [("glow", "Glow on completed games"), ("shine", "Iridescent shine on completed games"),
+                ("exclude", "Negative effect on completed covers"), ("card", "Show a card when a game is completed"),
+                ("impossible", "Leave out impossible achievements"), ("rarity", "Show rarity"),
                 ("drift", "Moving cover on the Stats page"), ("motion", "Animated transitions"), ("start_current", "Open Now playing when the app starts")] {
                 let mut on = self.opt(key);
                 if ui.checkbox(&mut on, label).changed() {
                     self.d["settings"]["opt"][key] = json!(on);
                     self.save();
                 }
+              }
+              if look::look().key == "xp" {
+                let mut on = self.address_shown();
+                if ui.checkbox(&mut on, "Address bar").changed() {
+                    self.d["settings"]["address_bar"] = json!(on);
+                    self.save();
+                }
+              }
             });
         });
         self.settings_open = open;
@@ -275,6 +285,11 @@ impl App {
         }
     }
     pub fn game_view(&mut self, ui: &mut egui::Ui, id: String) {
+        let before = self.finished(&id);
+        self.game_page(ui, id.clone());
+        if !before && self.opt("card") && self.finished(&id) { self.open_card(ui.ctx(), &id, true); }
+    }
+    fn game_page(&mut self, ui: &mut egui::Ui, id: String) {
         let (d, t) = self.count(std::slice::from_ref(&id));
         let all = self.d["games"][&id]["achievements"].as_array().cloned().unwrap_or_default();
         let who = self.who();
@@ -289,7 +304,9 @@ impl App {
                 self.cover_art(ui, &id, r, t > 0 && d == t, round.into());
                 ui.vertical(|ui| {
                     ui.add(egui::Label::new(self.title(&id, "", 26.0)).wrap(true));
-                    ui.label(theme::muted(format!("{d} of {t} unlocked   ·   {}", percent(d, t))));
+                    let out = all.len() - t;
+                    let rest = if out > 0 { format!("   ·   {out} impossible") } else { String::new() };
+                    ui.label(theme::muted(format!("{d} of {t} unlocked   ·   {}{rest}", percent(d, t))));
                     theme::bar(ui, ui.available_width(), 10.0, d, t);
                     ui.horizontal_wrapped(|ui| {
                         let name = self.name(&id);
@@ -306,6 +323,8 @@ impl App {
                         if more.clicked() { ui.memory_mut(|m| m.toggle_popup(pop)); }
                         egui::popup_below_widget(ui, pop, &more, |ui| {
                             ui.set_min_width(260.0);
+                            if t > 0 && d == t && ui.button("Completion card...").on_hover_text("A picture to share").clicked() { self.open_card(ui.ctx(), &id, false); }
+
                             if ui.button("Import achievements...").clicked() { self.open_link(&id); }
                             if !all.is_empty() && ui.button("Export as JSON...").on_hover_text("A file others can import. Your progress is not in it.").clicked() { self.export(&id); }
                             if self.imported_count(&id) > 0 && ui.button("Delete imported...").clicked() { self.confirm = Some(Confirm::Imported(id.clone())); }
@@ -316,7 +335,7 @@ impl App {
                                         done.retain(|k, _| !added.contains(k));
                                         self.undo = None;
                                     } else {
-                                        let added: Vec<String> = all.iter().map(|a| s(&a["id"])).filter(|a| !done.contains_key(a)).collect();
+                                        let added: Vec<String> = all.iter().filter(|a| !tags::has(a, "impossible")).map(|a| s(&a["id"])).filter(|a| !done.contains_key(a)).collect();
                                         for a in &added { done.insert(a.clone(), json!(now())); }
                                         self.undo = Some((who.clone(), id.clone(), added));
                                     }
@@ -330,6 +349,8 @@ impl App {
                             if ui.button("Reset picture").clicked() { self.reset_cover(ui.ctx(), &id); }
                             if ui.button("Remove game...").clicked() { self.confirm = Some(Confirm::Game(id.clone())); }
                         });
+                        // a menu that covers its own button would stay open otherwise
+                        if !more.clicked() && ui.memory(|m| m.is_popup_open(pop)) && ui.input(|i| i.pointer.any_click()) { ui.memory_mut(|m| m.close_popup()); }
                     });
                 });
             });
@@ -356,7 +377,7 @@ impl App {
         let done = self.prof()["games"][&id]["done"].clone();
         let mut shown: Vec<_> = all.iter().filter(|a| {
             let has = done.get(s(&a["id"])).is_some();
-            (self.filter == 0 || (self.filter == 2) == has) && s(&a["name"]).to_lowercase().contains(&q)
+            (self.filter == 0 || ((self.filter == 2) == has && self.counted(a))) && matches(a, &q)
         }).collect();
         arrange(&mut shown, sort);
         if shown.is_empty() {
@@ -367,11 +388,13 @@ impl App {
         egui::ScrollArea::vertical().id_source(("achievements", &id, sort)).auto_shrink([false, false]).show(ui, |ui| { for a in shown {
             let aid = s(&a["id"]);
             let mut has = done.get(&aid).is_some();
-            let lit = theme::glide(ui.ctx(), egui::Id::new(("tick", &id, &aid)), has);
+            let out = !self.counted(a);
+            let lit = theme::glide(ui.ctx(), egui::Id::new(("tick", &id, &aid)), has && !out);
+            let fade = |c: Color32| if out { c.gamma_multiply(0.55) } else { c };
             let card = theme::card(ui, theme::ROW_GAP, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    if ui.checkbox(&mut has, "").changed() {
+                    if ui.add_enabled(!out, egui::Checkbox::new(&mut has, "")).on_disabled_hover_text("Tagged impossible, so it does not count").changed() {
                         if let Some(m) = self.prof_mut()["games"][&id]["done"].as_object_mut() {
                             if has { m.insert(aid.clone(), json!(now())); } else { m.retain(|k, _| k != &aid); }
                         }
@@ -382,25 +405,37 @@ impl App {
                         // locked icons sink into the card
                         let dim = if look::look().light { Color32::WHITE.gamma_multiply(0.38) } else { Color32::from_gray(90) };
                         let tint = theme::mix(dim, Color32::WHITE, lit);
-                        icon(ui, &p, tint);
+                        icon(ui, &p, if out { tint.gamma_multiply(0.6) } else { tint });
                     } else {
-                        placeholder(ui, has);
+                        placeholder(ui, has && !out);
                     }
                     ui.vertical(|ui| {
-                        ui.set_max_width((ui.available_width() - 80.0).max(100.0));
+                        ui.set_max_width((ui.available_width() - 195.0).max(100.0));
                         ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.label(theme::title(s(&a["name"]), 14.0));
-                        ui.label(theme::muted(s(&a["desc"])));
+                        let name = theme::title(s(&a["name"]), 14.0).color(fade(theme::ink()));
+                        if tags::any(a) {
+                            ui.spacing_mut().interact_size.y = ui.fonts(|f| f.row_height(&theme::brand(14.0)));
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(name);
+                                tags::chips(ui, a);
+                            });
+                        } else { ui.label(name); }
+                        ui.label(theme::muted(s(&a["desc"])).color(fade(theme::muted_ink())));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if extra::is_imported(&id, &aid) {
-                            ui.menu_button("⋯", |ui| if ui.button("Remove achievement").clicked() {
+                        ui.menu_button("⋯", |ui| {
+                            self.tag_boxes(ui, &id, a);
+
+                            if extra::is_imported(&id, &aid) && ui.button("Remove achievement").clicked() {
                                 if let Some(list) = self.d["games"][&id]["achievements"].as_array_mut() { list.retain(|x| s(&x["id"]) != aid); }
                                 self.save();
                                 ui.close_menu();
-                            });
-                        }
-                        if let Some((share, whose)) = rarity(a).filter(|_| self.opt("rarity")) { ui.label(theme::muted(share)).on_hover_text(whose); }
+                            }
+                        }).response.on_hover_text("Tags");
+                        // locked ones keep the room, so everything stays in line
+                        let (spot, _) = ui.allocate_exact_size(vec2(26.0, 28.0), Sense::hover());
+                        if has { self.heart_in(ui, spot, &id, &aid); }
+                        if self.opt("rarity") { rarity::badge(ui, a, 13.0, &fade); }
                     });
                 });
             }).response.rect;
@@ -424,7 +459,7 @@ impl App {
         ui.menu_button(label, |ui| {
             for (i, (key, name)) in SORTS.iter().enumerate() {
                 let usable = rated || i < 3;
-                if ui.add_enabled(usable, egui::SelectableLabel::new(now == i, *name)).on_disabled_hover_text("This game has no rarity percentages").clicked() {
+                if ui.add_enabled(usable, egui::SelectableLabel::new(now == i, *name)).on_disabled_hover_text("The rarity of these achievements is not known").clicked() {
                     self.d["settings"]["sort"] = json!(key);
                     self.save();
                     ui.close_menu();
@@ -604,16 +639,9 @@ fn arrange(list: &mut [&Value], sort: usize) {
         _ => {}
     }
 }
-/// How rare an achievement is, and whose players that counts. TrueTrophies gives whole numbers only.
-pub fn rarity(a: &Value) -> Option<(String, String)> {
-    let p = a["percent"].as_f64()?;
-    Some(match a["percent_from"].as_str() {
-        Some("Steam") => (format!("{p:.1}%"), "of the players on Steam".into()),
-        Some(extra::FILE) => (if p > 0.0 && p < 0.1 { "<0.1%".into() } else { format!("{p:.1}%") }, "of players, from your JSON file".into()),
-        Some(site) => (if p < 1.0 { "<1%".into() } else { format!("{p:.0}%") }, format!("of the {site} members who track this game")),
-        None => (format!("{p:.1}%"), "of the players on Steam".into()),
-    })
-}
+/// The search of a game looks at names and descriptions, and knows the tags. `q` is in lower case.
+fn matches(a: &Value, q: &str) -> bool { ["name", "desc"].iter().any(|k| s(&a[*k]).to_lowercase().contains(q)) || tags::has(a, q.trim()) }
+
 /// Share of achievements; small values keep a decimal so progress never reads as zero.
 pub fn percent(done: usize, total: usize) -> String {
     let p = 100.0 * done as f32 / total.max(1) as f32;
@@ -623,6 +651,11 @@ pub fn percent(done: usize, total: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_search_reads_descriptions_and_tags() {
+        let a = json!({"name": "Greenhorn", "desc": "Earn 15,000g", "tags": ["online"]});
+        for (q, found) in [("", true), ("green", true), ("earn 15", true), ("online", true), ("missable", false), ("gold", false)] { assert_eq!(matches(&a, q), found, "{q}"); }
+    }
     #[test]
     fn sorts_by_name_and_rarity() {
         let all = [json!({"id": "1", "name": "beta", "percent": 20.0}), json!({"id": "2", "name": "Alpha"}), json!({"id": "3", "name": "Gamma", "percent": 1.5}), json!({"id": "4", "name": "delta", "percent": 90.0})];

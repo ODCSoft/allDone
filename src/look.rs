@@ -46,7 +46,7 @@ const fn top(r: f32) -> Rounding { Rounding { nw: r, ne: r, sw: 0.0, se: 0.0 } }
 /// Franchise colours dark enough to read on a light background. Same order as `HUES`.
 const DEEP: [Color32; 7] = [rgb(0x6B5200), rgb(0x1F4FB8), rgb(0xA32E12), rgb(0x005F85), rgb(0x7326B0), rgb(0x8A3D00), rgb(0x12612C)];
 
-pub static LOOKS: [Look; 5] = [
+pub static LOOKS: [Look; 7] = [
     Look {
         key: "brutalist", label: "Brutalist", flat: true, light: false, body: &[], brand: &[],
         bg: rgb(0x0C0C0D), surface: rgb(0x18181A), window: rgb(0x18181A), field: rgb(0x040405), line: rgb(0x46464A),
@@ -147,6 +147,49 @@ pub static LOOKS: [Look; 5] = [
         cover: &[(0.0, rgb(0x0F380F)), (0.34, rgb(0x306230)), (0.67, rgb(0x8BAC0F)), (1.0, rgb(0xD8F07A))], rainbow: &[],
         shine: [[rgb(0xE08A00), rgb(0xFFC22E), rgb(0xFFF6B0), rgb(0xFFD94A), rgb(0xE08A00)], [rgb(0x1E8A3C), rgb(0x58D868), rgb(0xE8FFD0), rgb(0x86F08E), rgb(0x1E8A3C)]],
         glow: &[rgb(0x58D868), rgb(0xE8FFD0)],
+    },
+    // Another secret one, drawn by vapor.rs
+    Look {
+        key: "vapor", label: "Vaporwave", flat: false, light: true, body: &["msgothic.ttc", "YuGothR.ttc", "micross.ttf"], brand: &["msgothic.ttc", "YuGothB.ttc", "arialbd.ttf"],
+        bg: rgb(0xFFCBDD), surface: rgb(0xFFE3EE), window: rgb(0xFBD3E3), field: rgb(0xFFFAFD), line: rgb(0xC4749F),
+        ink: rgb(0x240A40), muted: rgb(0x4E2368), red: rgb(0x8A0C30),
+        selected: rgb(0x2A1A8C), on_selected: Color32::WHITE, button: rgb(0xF9C4DA), hot: rgb(0xC9F7E9), edge_hot: rgb(0x0F9C90),
+        primary: rgb(0x0A756C), on_primary: Color32::WHITE,
+        row: [Color32::TRANSPARENT, rgb(0xFFE3EE), rgb(0xFFF6FA)],
+        bar_ink: Color32::WHITE, bar_accent: rgb(0x7CFFD8),
+        tones: [rgb(0x8E0B5C), rgb(0x00505A)], fills: [rgb(0xFF6FB5), rgb(0x3FE0D0)],
+        hues: [rgb(0x5C4700), rgb(0x1B45A3), rgb(0x8F2810), rgb(0x00506F), rgb(0x6620A0), rgb(0x7A3600), rgb(0x0F5526)],
+        blank: rgb(0xE3B6E8), line_width: 1.0,
+        radius: 0.0, card: 0.0, tile: 0.0, frame: all(0.0),
+        gloss: &[(0.0, white(90)), (0.5, white(20)), (1.0, Color32::TRANSPARENT)],
+        bar: vapor::TITLE, side: &[(0.0, rgb(0xFBC8DE)), (0.6, rgb(0xDDCBF7)), (1.0, rgb(0xC4E4F8))],
+        hero: &[(0.0, rgb(0x2A0F5E)), (0.6, rgb(0x7A1E9E)), (1.0, rgb(0xB8288F))],
+        // hot pink under way, the cyan of the sea when finished
+        cover: &[(0.0, rgb(0x1B0F6B)), (0.45, rgb(0x0FA3C8)), (0.75, rgb(0x7FF0E0)), (1.0, rgb(0xFFFFFF))], rainbow: &[],
+        shine: [[rgb(0xFF2E9A), rgb(0xFF7AC4), rgb(0xFFE0F2), rgb(0xFF58B0), rgb(0xFF2E9A)], [rgb(0x0FA3C8), rgb(0x3FE0D0), rgb(0xF2FFFC), rgb(0x7CFFD8), rgb(0x0FA3C8)]],
+        glow: &[rgb(0x18C4C8), rgb(0xB8FFF0)],
+    },
+    // The last secret one, drawn by kosmos.rs
+    Look {
+        key: "kosmos", label: "Kosmos", flat: false, light: false, body: &["segoeui.ttf"], brand: &["seguisb.ttf", "segoeuib.ttf"],
+        // boxes are drawn from the surface down to a darker violet
+        bg: rgb(0x07061A), surface: rgb(0x2A1B66), window: rgb(0x2A1C67), field: rgb(0x0C0828), line: rgb(0x54489A),
+        ink: rgb(0xF4F1FF), muted: rgb(0xC9C3E6), red: rgb(0xFFA3B4),
+        selected: rgb(0xF2C66D), on_selected: rgb(0x1E1403), button: rgb(0x150E38), hot: rgb(0x35285F), edge_hot: rgb(0xF2C66E),
+        primary: rgb(0xF2C66C), on_primary: rgb(0x1E1403),
+        row: [Color32::TRANSPARENT, rgb(0x191338), kosmos::EMBER],
+        bar_ink: rgb(0xFFF3C4), bar_accent: rgb(0xF2C66D),
+        tones: [rgb(0xF2C66D), rgb(0x6FE8BC)], fills: [rgb(0xF2C66D), rgb(0x4FD8A6)],
+        hues: [rgb(0xFBE67E), rgb(0xB9CDFF), rgb(0xFFB3A1), rgb(0x8FDCFF), rgb(0xDDBBFF), rgb(0xFFC48C), rgb(0x9DEDB9)],
+        blank: rgb(0x20164F), line_width: 1.0,
+        radius: 12.0, card: 20.0, tile: 12.0, frame: all(12.0 + theme::WINDOW_GAP),
+        gloss: &[(0.0, white(40)), (0.5, white(8)), (1.0, Color32::TRANSPARENT)],
+        bar: &[(0.0, rgb(0x3A2888)), (1.0, rgb(0x24185A))], side: &[(0.0, rgb(0x0B0824)), (1.0, rgb(0x080619))],
+        hero: &[(0.0, rgb(0x35228A)), (0.6, rgb(0x1D1250)), (1.0, rgb(0x120B32))],
+        // gold under way, the emerald nebula of its packs when finished
+        cover: &[(0.0, rgb(0x06202E)), (0.45, rgb(0x148A6A)), (0.75, rgb(0x86EFC6)), (1.0, rgb(0xFFFFFF))], rainbow: &[],
+        shine: [[rgb(0xB9822B), rgb(0xF2C66D), rgb(0xFFF3C4), rgb(0xE0A948), rgb(0xB9822B)], [rgb(0x0F7A5C), rgb(0x4FD8A6), rgb(0xEFFFF8), rgb(0x86EFC6), rgb(0x0F7A5C)]],
+        glow: &[rgb(0x4FD8A6), rgb(0xD0FFEC)],
     }];
 impl Look { pub fn hero(&self) -> Stops { self.hero } }
 
@@ -269,6 +312,13 @@ pub fn in_sidebar() -> f32 { if look().key == "glass" { inside(inside(APP, SIDE_
 thread_local! { static NOW: Cell<usize> = const { Cell::new(0) }; static DENSITY: Cell<f32> = const { Cell::new(1.0) }; }
 /// Physical pixels in a point. The pixel letters depend on it.
 pub fn density() -> f32 { DENSITY.get() }
+/// Draws something meant for a screen with this many pixels in a point.
+pub fn at_density<R>(density: f32, body: impl FnOnce() -> R) -> R {
+    let old = DENSITY.replace(density);
+    let r = body();
+    DENSITY.set(old);
+    r
+}
 pub fn look() -> &'static Look { &LOOKS[NOW.get()] }
 /// Switches theme when the setting changed, and says so. An unknown name means the first one.
 pub fn choose(ctx: &egui::Context, key: &str) -> bool {
@@ -362,13 +412,17 @@ pub fn backdrop(ctx: &egui::Context) {
         p.rect_stroke(r.shrink(0.5), if max { 0.0 } else { inside(APP, 0.5, 0.0) }, theme::edge(l.line));
         return;
     }
+    if vapor::on() { return vapor::backdrop(&p, r); }
+    if kosmos::on() { return kosmos::backdrop(&p, r); }
     p.rect_filled(r, 0.0, l.bg);
 }
 /// Body of a cover in the library.
 pub fn cover_body(p: &egui::Painter, r: Rect) {
     let l = look();
+    if kosmos::on() { p.add(kosmos::panel(p.ctx(), r, all(l.tile))); return; }
     p.rect_filled(r, l.tile, l.surface);
-}/// The sidebar's own background, with its share of the title bar.
+}
+/// The sidebar's own background, with its share of the title bar.
 pub fn sidebar(ui: &egui::Ui) {
     let l = look();
     if l.flat { return; }
@@ -382,6 +436,8 @@ pub fn sidebar(ui: &egui::Ui) {
     fall(&p, Rect::from_min_max(pos2(r.left(), r.top() + BAR), r.max), l.side);
     p.vline(r.right(), (r.top() + BAR)..=r.bottom(), Stroke::new(1.0, l.line));
     if pixel::on() { p.hline(r.x_range(), r.top() + BAR, theme::edge(l.line)); return; }
+    if vapor::on() { return vapor::title_bar(&p, Rect::from_min_size(r.min, vec2(r.width(), BAR)), screen); }
+    if kosmos::on() { return kosmos::title_bar(&p, Rect::from_min_size(r.min, vec2(r.width(), BAR))); }
     fall(&p, Rect::from_min_size(r.min, vec2(r.width(), BAR)), l.bar);
 }
 /// The status bar's own strip, so the page visibly ends above it.
@@ -394,6 +450,7 @@ pub fn status_bar(ui: &egui::Ui) {
         let round = if ui.input(|i| i.viewport().maximized.unwrap_or(false)) { 0.0 } else { APP };
         p.rect_filled(r, Rounding { nw: 0.0, ne: 0.0, sw: round, se: round }, black(64));
     }
+    if vapor::on() { return vapor::status_bar(&p, r); }
     // in silver it stops before the liquid edge
     p.hline(if silver::on() { r.shrink(14.0).x_range() } else { r.x_range() }, r.top(), theme::edge(l.line));
     if l.key == "xp" { p.hline(r.x_range(), r.top() + 1.0, theme::edge(Color32::WHITE)); }
@@ -425,11 +482,15 @@ pub fn title_bar(ui: &egui::Ui) {
         p.hline(r.x_range(), r.bottom(), theme::edge(l.line));
         return;
     }
+    if vapor::on() { return vapor::title_bar(&p, r, screen); }
+    if kosmos::on() { return kosmos::title_bar(&p, r); }
     fall(&p, r, l.bar);
 }
-/// Background of the Stats banner. Its text is white in every theme.
-pub fn hero(p: &egui::Painter, r: Rect) {
+/// Background of the Stats banner. Its text is white in every theme. `covered`: a game's cover comes on top.
+pub fn hero(p: &egui::Painter, r: Rect, covered: bool) {
     if pixel::on() { return pixel::landscape(p, r); }
+    if vapor::on() { return vapor::sunset(p, r); }
+    if kosmos::on() { return kosmos::hero(p, r, covered); }
     // it stops behind the bar at its bottom, whose ends are round
     if look().key == "glass" { p.rect_filled(Rect::from_min_max(r.min, r.max - vec2(0.0, 6.0)), top(look().card), look().surface); return; }
     if !look().flat { p.add(worn(p.ctx(), "hero", look().hero, Rect::from_min_max(r.min, r.max - vec2(0.0, 6.0)), top(look().card))); }
@@ -443,6 +504,11 @@ pub fn caption_button(p: &egui::Painter, r: Rect, (outer, gap): (f32, f32), clos
         let fill = if close { rgb(0xC8304A) } else { l.button };
         pixel::caption_button(p, r, if hot { theme::mix(fill, Color32::WHITE, 0.22) } else { fill });
         return Color32::WHITE;
+    }
+    if vapor::on() {
+        let fill = if hot { if close { rgb(0xFF6FA8) } else { l.hot } } else { l.button };
+        vapor::button(p, r, fill, vapor::Edge::Raised, 1.0);
+        return l.ink;
     }
     if silver::on() {
         let side = r.width().min(r.height());
@@ -461,7 +527,7 @@ pub fn app_corner() -> (f32, f32) { (match look().key { "glass" => APP, "chrome"
 /// Shadow under covers. It grows as they lift.
 pub fn cover_shadow(p: &egui::Painter, r: Rect, lift: f32) {
     let l = look();
-    if l.flat || pixel::on() {
+    if l.flat || pixel::on() || vapor::on() {
         if lift > 0.0 { p.rect_filled(r.translate(vec2(7.0, 7.0) * lift), 0.0, l.selected); }
         return;
     }
@@ -483,8 +549,8 @@ pub fn progress(p: &egui::Painter, r: Rect, part: f32, colour: Color32) {
     let l = look();
     let filled = Rect::from_min_size(r.min, vec2(r.width() * part.clamp(0.0, 1.0), r.height()));
     match l.key {
-        "xp" => {
-            p.rect(r, 2.0, Color32::WHITE, Stroke::new(1.0, rgb(0x8A887C)));
+        "xp" | "vapor" => {
+            if vapor::on() { p.rect(r, 0.0, l.field, Stroke::new(1.0, l.line)); } else { p.rect(r, 2.0, Color32::WHITE, Stroke::new(1.0, rgb(0x8A887C))); }
             let (room, end) = (r.shrink(2.0), filled.right().min(r.right() - 2.0));
             let mut x = room.left();
             while x < end {
@@ -504,6 +570,7 @@ pub fn progress(p: &egui::Painter, r: Rect, part: f32, colour: Color32) {
             }
         }
         "pixel" => pixel::progress(p, r, part, colour),
+        "kosmos" => kosmos::progress(p, r, part, colour),
         _ => {
             p.rect_filled(r, 0.0, rgb(0x343438));
             p.rect_filled(filled, 0.0, colour);
@@ -557,8 +624,9 @@ pub fn finish(ctx: &egui::Context) {
             }
             if let (false, Some(f), Some(y)) = (titled, frame, under) {
                 if outer(&c.shape, l.window).is_some() {
-                    let edge = if pixel::on() { 3.0 } else { 0.5 }; // inside its double frame
-                    new.add(c.clip_rect, picture(bar, Rect::from_min_max(f.min + vec2(edge, edge), pos2(f.right() - edge, y)), whole, top((l.frame.nw - edge).max(0.0))));
+                    let edge = if pixel::on() || vapor::on() { 3.0 } else { 0.5 }; // inside its double frame
+                    let place = Rect::from_min_max(f.min + vec2(edge, edge), pos2(f.right() - edge, y));
+                    new.add(c.clip_rect, if vapor::on() { vapor::caption(place) } else { picture(bar, place, whole, top((l.frame.nw - edge).max(0.0))) });
                     titled = true;
                 }
             }
@@ -584,6 +652,8 @@ pub fn like(c: Color32, want: Color32) -> Option<f32> {
 fn glazed(ctx: &egui::Context, r: &RectShape, front: bool) -> Option<Vec<Shape>> {
     let l = look();
     if silver::on() { return silver::dressed(ctx, r, front); }
+    if vapor::on() { return vapor::dressed(r); }
+    if kosmos::on() { return kosmos::dressed(ctx, r, front); }
     if l.key != "glass" || r.uv != Rect::ZERO { return None; }
     let rim = Shape::Rect(RectShape::stroke(r.rect, r.rounding, r.stroke));
     if let (true, Some(k)) = (front && r.rounding.nw >= l.radius, like(r.fill, l.window)) { return Some(vec![glass::pane(r.rect, r.rounding.nw, k), rim]); }
@@ -593,7 +663,7 @@ fn glazed(ctx: &egui::Context, r: &RectShape, front: bool) -> Option<Vec<Shape>>
     None
 }/// Only things shaped like a button shine; text fields and cards stay matt.
 fn new_gloss(r: &RectShape, l: &Look, gloss: egui::TextureId, uv: Rect) -> Option<Shape> {
-    if silver::on() { return None; }
+    if silver::on() || vapor::on() || kosmos::on() { return None; }
     let button = r.rounding == all(l.radius) && r.uv == Rect::ZERO && r.fill.a() > 60 && r.fill != l.field && (10.0..64.0).contains(&r.rect.height()) && r.rect.width() > 10.0;
     button.then(|| picture(gloss, r.rect.shrink(l.line_width / 2.0), uv, r.rounding))
 }
@@ -602,7 +672,7 @@ fn glossy(s: &Shape, glaze: &dyn Fn(&RectShape) -> Option<Vec<Shape>>, shine: &d
     if pixel::on() && !matches!(s, Shape::Vec(_)) { return vec![pixel::pixelled(s).unwrap_or_else(|| s.clone())]; }
     match s {
         // round boxes would look like radio buttons
-        Shape::Rect(r) if r.rect.width() == r.rect.height() && r.rect.width() < 30.0 && r.rounding == all(look().radius) && look().radius > 5.0 => {
+        Shape::Rect(r) if r.rect.width() == r.rect.height() && r.rect.width() < 30.0 && r.rounding.nw > 6.0 && !r.stroke.is_empty() => {
             let b = RectShape { rounding: all(5.0), ..*r };
             let mut both = vec![Shape::Rect(b)];
             both.extend(shine(r).map(|g| match g { Shape::Rect(g) => Shape::Rect(RectShape { rounding: all(5.0), ..g }), g => g }));
@@ -632,13 +702,15 @@ mod tests {
             // glass is judged on what shows through it
             let solid = |c: Color32, under: Color32| { let k = 1.0 - c.a() as f32 / 255.0; Color32::from_rgb((c.r() as f32 + under.r() as f32 * k) as u8, (c.g() as f32 + under.g() as f32 * k) as u8, (c.b() as f32 + under.b() as f32 * k) as u8) };
             // glass is judged over a black, a mid-grey and a white desktop
-            let backs: Vec<Color32> = if l.key == "glass" { [0, 128, 255].map(|v| solid(glass::VEIL, Color32::from_gray(v))).to_vec() } else { vec![l.bg] };
+            let backs: Vec<Color32> = if l.key == "glass" { [0, 128, 255].map(|v| solid(glass::VEIL, Color32::from_gray(v))).to_vec() }
+                else if l.key == "vapor" { vapor::PAGE.iter().chain(l.side).map(|s| s.1).chain(vapor::TILES).collect() } else { vec![l.bg] };
             for bg in backs {
             let check = |what: &str, text: Color32, back: Color32| { let k = contrast(text, back); let least = if l.flat { 3.7 } else if l.key == "glass" && bg.r() > 90 { 3.0 } else { 4.5 }; assert!(k >= least, "{}: {what} is only {k:.2}", l.key); };
             let card = solid(l.surface, bg);
             let window = l.window;
             for (name, back) in [("background", bg), ("card", card), ("window", window)] {
                 for (what, c) in [("text", l.ink), ("muted text", l.muted), ("error", l.red), ("under way", l.tones[0]), ("finished", l.tones[1])] { check(&format!("{what} on {name}"), c, back); }
+                for n in 0..6 { check(&format!("{} on {name}", rarity::name(n)), rarity::pick(n, l), back); }
             }
             for (i, row) in l.row.iter().enumerate() {
                 let back = solid(*row, bg);

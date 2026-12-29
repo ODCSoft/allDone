@@ -29,8 +29,11 @@ pub fn set_corner(ui: &mut egui::Ui, round: f32) {
 /// The same for achievement icons, which stay square in the themes with small corners.
 pub fn icon_corner(ui: &egui::Ui) -> f32 { if look().key == "glass" { corner(ui) } else { 0.0 } }
 
-/// Buttons and names use the font of the theme. Big titles use the typeface of allDone, the same in every theme.
-pub fn brand(big: f32) -> FontId { FontId::new(size(big), FontFamily::Name(if big >= 17.0 && !pixel::on() { "alldone" } else { "brand" }.into())) }
+/// Buttons and names use the font of the theme. Big titles use the typeface of allDone, except in the secret themes that have their own.
+pub fn brand(big: f32) -> FontId {
+    let family = if big < 17.0 || pixel::on() || vapor::on() { "brand" } else if kosmos::on() { "engraved" } else { "alldone" };
+    FontId::new(size(big), FontFamily::Name(family.into()))
+}
 /// The name of the app, whose letters never change.
 pub fn logo(size: f32) -> FontId { FontId::new(size, FontFamily::Name("alldone".into())) }
 pub fn text(small: f32) -> FontId { FontId::proportional(size(small)) }
@@ -65,6 +68,14 @@ pub fn apply(ctx: &egui::Context) {
     // the typeface of allDone; the characters it lacks come from the others
     f.font_data.insert("alldone".into(), egui::FontData::from_static(include_bytes!("../assets/allDone.ttf")));
     f.families.insert(FontFamily::Name("alldone".into()), std::iter::once("alldone".to_string()).chain(family.iter().cloned()).collect());
+    // the titles of Kosmos, with serifs
+    let mut engraved = family.clone();
+    if let Some(font) = kosmos::on().then(|| look::window_font(&["palab.ttf", "constanb.ttf", "georgiab.ttf"])).flatten() {
+        f.font_data.insert("engraved".into(), egui::FontData::from_owned(font));
+        engraved.insert(0, "engraved".into());
+    }
+    f.families.insert(FontFamily::Name("engraved".into()), engraved);
+    // Every theme must have the same names: fonts arrive a frame after the theme, and egui panics on a name it lacks.
     f.families.insert(FontFamily::Name("brand".into()), family);
     ctx.set_fonts(f);
 
@@ -75,9 +86,9 @@ pub fn apply(ctx: &egui::Context) {
     v.extreme_bg_color = l.field;
     v.window_rounding = l.frame;
     v.menu_rounding = menu_corner(l).into();
-    v.window_stroke = edge(match l.key { "xp" => Color32::from_rgb(8, 49, 180), "glass" => Color32::from_rgba_premultiplied(120, 120, 120, 120), "chrome" => Color32::from_rgb(138, 139, 145), _ => l.ink });
+    v.window_stroke = edge(match l.key { "xp" => Color32::from_rgb(8, 49, 180), "glass" => Color32::from_rgba_premultiplied(120, 120, 120, 120), "chrome" => Color32::from_rgb(138, 139, 145), "kosmos" => Color32::from_rgb(112, 96, 190), _ => l.ink });
     // a hard block instead of a soft shadow in the square theme
-    let shadow = |far: f32| if l.flat || pixel::on() { egui::epaint::Shadow { offset: vec2(far, far), blur: 0.0, spread: 0.0, color: if l.flat { l.selected } else { Color32::from_black_alpha(130) } } }
+    let shadow = |far: f32| if l.flat || pixel::on() || vapor::on() { egui::epaint::Shadow { offset: vec2(far, far), blur: 0.0, spread: 0.0, color: if l.flat { l.selected } else if vapor::on() { l.selected.gamma_multiply(0.6) } else { Color32::from_black_alpha(130) } } }
         else { egui::epaint::Shadow { offset: vec2(0.0, far * 0.75), blur: far * 2.5, spread: 0.0, color: Color32::from_black_alpha(if l.key == "glass" { 40 } else { 80 }) } };
     v.window_shadow = shadow(8.0);
     v.popup_shadow = shadow(4.0);
@@ -224,11 +235,24 @@ pub fn action(ui: &mut egui::Ui, icon: &str, label: &str, on: bool, full: bool) 
         // sidebar lines only become a button under the pointer or once open
         let seen = if full { hot.max(on) } else { 1.0 };
         if seen > 0.0 { ui.painter().extend(silver::button(ui.ctx(), r.shrink(1.0), round, mix(mix(l.button, l.hot, hot), l.selected, on), seen, on > 0.5)); }
+    } else if vapor::on() {
+        let seen = if full { hot.max(on) } else { 1.0 };
+        if seen > 0.0 { vapor::button(ui.painter(), r, mix(mix(l.button, l.hot, hot), l.selected, on), if on > 0.5 { vapor::Edge::Sunken } else { vapor::Edge::Raised }, seen); }
+    } else if kosmos::on() {
+        let p = ui.painter();
+        if full {
+            // lines of the sidebar warm up like embers
+            let seen = hot.max(on);
+            p.rect(r.shrink(0.5), round - 0.5, kosmos::EMBER.gamma_multiply(seen), Stroke::new(1.0, l.selected.gamma_multiply(0.15 * seen + 0.35 * on)));
+        } else {
+            p.add(kosmos::quiet(r, round, hot, 1.0));
+            if on > 0.0 { p.extend(kosmos::gold(ui.ctx(), r, round, hot, on)); }
+        }
     } else {
         ui.painter().rect_filled(r, round, fill);
         ui.painter().rect_stroke(r.shrink(l.line_width / 2.0), (round - l.line_width / 2.0).max(0.0), side);
     }
-    let colour = if l.flat { l.ink } else { mix(l.ink, l.on_selected, on) };
+    let colour = if l.flat || (full && kosmos::on()) { l.ink } else { mix(l.ink, l.on_selected, on) };
     view::glyph(ui.painter(), icon, r.left_center() + vec2(22.0, 0.0), colour);
     ui.painter().galley(egui::pos2(r.left() + 40.0, r.center().y - text.size().y / 2.0), text, colour);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)

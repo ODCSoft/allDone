@@ -59,7 +59,7 @@ impl App {
         let (mut per, mut years) = ([0; 12], std::collections::BTreeSet::from([y]));
         for id in self.mine() {
             let done = &self.prof()["games"][&id]["done"];
-            for ts in self.d["games"][&id]["achievements"].as_array().into_iter().flatten().filter_map(|a| done[s(&a["id"])].as_f64()) {
+            for ts in self.d["games"][&id]["achievements"].as_array().into_iter().flatten().filter(|a| self.counted(a)).filter_map(|a| done[s(&a["id"])].as_f64()) {
                 let (yy, mm, _) = date(ts);
                 years.insert(yy);
                 let place = match year { Some(want) => if yy == want { mm - 1 } else { -1 }, None => 11 - ((y - yy) * 12 + m - mm) };
@@ -76,7 +76,7 @@ impl App {
             let game = self.name(&id).to_lowercase().contains(q);
             for (i, a) in self.d["games"][&id]["achievements"].as_array().into_iter().flatten().enumerate() {
                 let when = done.get(s(&a["id"]));
-                if when.is_some() == (pile == Pile::Unlocked) && (game || s(&a["name"]).to_lowercase().contains(q)) {
+                if self.counted(a) && when.is_some() == (pile == Pile::Unlocked) && (game || s(&a["name"]).to_lowercase().contains(q)) {
                     all.push((id.clone(), i, when.and_then(|w| w.as_f64()).unwrap_or(0.0)));
                 }
             }
@@ -103,7 +103,7 @@ impl App {
             }
             let height = (screen.y - 230.0).clamp(150.0, 520.0);
             egui::ScrollArea::vertical().id_source(("pile", name)).max_height(height).auto_shrink([false, true]).show_rows(ui, 48.0, list.len(), |ui, seen| for (id, i, when) in &list[seen] {
-                let a = &self.d["games"][id]["achievements"][*i];
+                let a = &self.d["games"][id]["achievements"][*i].clone();
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 48.0), Sense::click());
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, s(&a["name"])));
                 let hot = theme::glide(ui.ctx(), egui::Id::new(("pile", id, i)), resp.hovered() || resp.has_focus());
@@ -112,9 +112,9 @@ impl App {
                 let art = egui::Rect::from_center_size(egui::pos2(r.left() + 24.0, r.center().y), vec2(36.0, 36.0));
                 let icon = icon_file(&s(&a["icon"]));
                 if icon.exists() { view::paint_icon(ui, &icon, art, 8.0, Color32::WHITE); } else { view::trophy(ui, art, pile == Pile::Unlocked); }
-                let side = if pile == Pile::Unlocked { day(*when) }
-                    else { view::rarity(a).filter(|_| self.opt("rarity")).map(|r| r.0).unwrap_or_default() };
-                let right = ui.painter().text(r.right_center() - vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, side, theme::text(13.0), theme::muted_ink()).left();
+                let end = r.right_center() - vec2(if pile == Pile::Unlocked { 40.0 } else { 10.0 }, 0.0);
+                let right = if pile == Pile::Unlocked { ui.painter().text(end, egui::Align2::RIGHT_CENTER, day(*when), theme::text(13.0), theme::muted_ink()).left() }
+                    else { rarity::of(a).filter(|_| self.opt("rarity")).map_or(end.x, |n| rarity::paint(ui.painter(), end, n, 13.0, rarity::colour(n)).left()) };
                 let left = art.right() + 12.0;
                 for (y, text, font, colour) in [(6.0, s(&a["name"]), theme::brand(14.0), theme::ink()), (26.0, format!("{}   ·   {}", self.name(id), s(&a["desc"])), theme::text(13.0), theme::muted_ink())] {
                     let mut job = egui::text::LayoutJob::simple_singleline(text, font, colour);
@@ -123,6 +123,7 @@ impl App {
                     ui.painter().galley(egui::pos2(left, r.top() + y), line, colour);
                 }
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { visit = Some(id.clone()); }
+                if pile == Pile::Unlocked { self.heart_in(ui, egui::Rect::from_center_size(r.right_center() - vec2(20.0, 0.0), vec2(28.0, 28.0)), id, &s(&a["id"])); }
             });
         });
         if !open { self.pile = None; }
@@ -130,17 +131,6 @@ impl App {
             self.find.clear();
             (self.pile, self.stats, self.being, self.filter, self.game) = (None, false, false, 0, Some(id));
         }
-    }
-    /// Unlocked achievements of this profile, rarest first: (share of players, game, achievement).
-    fn rarest(&self) -> Vec<(f64, String, &Value)> {
-        let mut all: Vec<_> = self.mine().into_iter().flat_map(|id| {
-            let done = &self.prof()["games"][&id]["done"];
-            self.d["games"][&id]["achievements"].as_array().into_iter().flatten()
-                .filter(|a| done.get(s(&a["id"])).is_some())
-                .filter_map(|a| Some((a["percent"].as_f64()?, id.clone(), a))).collect::<Vec<_>>()
-        }).collect();
-        all.sort_by(|a, b| a.0.total_cmp(&b.0));
-        all
     }
     pub fn stats_page(&mut self, ui: &mut egui::Ui) {
         let mine = self.mine();
@@ -150,7 +140,7 @@ impl App {
         egui::ScrollArea::vertical().id_source("stats").auto_shrink([false, false]).show(ui, |ui| {
             let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 220.0), Sense::hover());
             let current = self.grinding();
-            look::hero(ui.painter(), area);
+            look::hero(ui.painter(), area, current.is_some());
             self.banner(ui, area);
             let p = &ui.painter().clone();
             let share = done as f32 / total.max(1) as f32;
@@ -214,27 +204,7 @@ impl App {
                     ui.painter().text(egui::pos2(x, column.top() - 2.0), egui::Align2::CENTER_BOTTOM, n.to_string(), font, if look::look().light { theme::ink() } else { Color32::WHITE });
                 }
             });
-            section(ui, "Rarest achievements", |ui| {
-                let rare = self.rarest();
-                if rare.is_empty() { ui.label(theme::muted("Unlock achievements to see your rarest ones. Lists that do not say how rare they are cannot appear here.")); }
-                for (n, (_, id, a)) in rare.into_iter().take(10).enumerate() {
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(vec2(28.0, 44.0), Sense::hover());
-                        ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, n + 1, theme::brand(16.0), theme::muted_ink());
-                        let icon = icon_file(&s(&a["icon"]));
-                        if icon.exists() { view::icon(ui, &icon, Color32::WHITE); } else { view::placeholder(ui, true); }
-                        let (share, whose) = view::rarity(a).unwrap_or_default();
-                        let (tag, hover) = ui.allocate_exact_size(vec2(64.0, 44.0), Sense::hover());
-                        hover.on_hover_text(whose);
-                        ui.painter().text(tag.center(), egui::Align2::CENTER_CENTER, share, theme::brand(16.0), look::look().tones[1]);
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 2.0;
-                            ui.add(egui::Label::new(theme::title(s(&a["name"]), 14.0)).truncate(true));
-                            ui.add(egui::Label::new(theme::muted(format!("{}   ·   {}", self.name(&id), s(&a["desc"])))).truncate(true));
-                        });
-                    });
-                }
-            });
+            section(ui, "Showcase", |ui| self.showcase(ui));
             section(ui, "Closest to 100%", |ui| {
                 let mut close: Vec<_> = counts.iter().filter(|c| c.1 < c.2).collect();
                 close.sort_by(|a, b| (b.1 * a.2).cmp(&(a.1 * b.2)));
@@ -257,14 +227,6 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn rarest_lists_only_unlocked_ones_in_order() {
-        let (tx, rx) = mpsc::channel();
-        let d = json!({"profile": "p", "profiles": {"p": {"games": {"1": {"done": {"a": 1.0, "b": 1.0, "d": 1.0}}}}},
-            "games": {"1": {"name": "G", "achievements": [{"id": "a", "percent": 40.0}, {"id": "b", "percent": 0.5}, {"id": "c", "percent": 0.1}, {"id": "d"}]}}});
-        let app = App::blank(d, tx, rx);
-        assert_eq!(app.rarest().iter().map(|r| s(&r.2["id"])).collect::<Vec<_>>(), ["b", "a"]);
-    }
     #[test]
     fn months_have_names() {
         let (y, m, d) = date(1_798_200_000.0);

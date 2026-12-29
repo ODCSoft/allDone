@@ -7,9 +7,16 @@ mod icon;
 mod link;
 mod look;
 mod pixel;
+mod card;
+mod kosmos;
+mod medal;
+mod rarity;
+mod showcase;
 mod secret;
 mod silver;
 mod stats;
+mod tags;
+mod vapor;
 mod theme;
 mod view;
 mod xbox;
@@ -78,14 +85,14 @@ struct App {
     editing: Option<(String, String, Vec<String>)>, // old name, new name, games
     importing: bool, new_game: fx::NewGame, link: link::Link, drag_y: f32, being: bool, stats: bool, settings_open: bool, excluded: std::collections::HashMap<String, egui::TextureHandle>, notes: Option<String>, loading: Option<(String, f32)>, profiles_open: bool, rename_to: String,
     filter: usize, undo: Option<(String, String, Vec<String>)>, confirm: Option<Confirm>, new_profile: String, status: String,
-    secret: secret::Secret, pile: Option<stats::Pile>, pile_find: String, year: Option<i64>, // None: the last 12 months
+    secret: secret::Secret, card: Option<card::Card>, pile: Option<stats::Pile>, pile_find: String, year: Option<i64>, // None: the last 12 months
 }
 
 impl App {
     fn blank(d: Value, tx: mpsc::Sender<Msg>, rx: mpsc::Receiver<Msg>) -> Self {
         App { d, tx, rx, tab: 0, game: None, folder: None, find: String::new(), adding: false, term: String::new(),
               results: vec![], basket: vec![], editing: None, filter: 0, undo: None, confirm: None,
-              new_profile: String::new(), status: String::new(), importing: false, new_game: Default::default(), link: Default::default(), drag_y: 0.0, being: false, stats: false, settings_open: false, excluded: Default::default(), notes: None, loading: None, profiles_open: false, rename_to: String::new(), secret: Default::default(), pile: None, pile_find: String::new(), year: None }
+              new_profile: String::new(), status: String::new(), importing: false, new_game: Default::default(), link: Default::default(), drag_y: 0.0, being: false, stats: false, settings_open: false, excluded: Default::default(), notes: None, loading: None, profiles_open: false, rename_to: String::new(), secret: Default::default(), card: None, pile: None, pile_find: String::new(), year: None }
     }
     fn new(cc: &eframe::CreationContext) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
@@ -148,11 +155,13 @@ impl App {
         self.prof()["folder_hues"][f].as_u64().map(|n| n as usize)
             .unwrap_or_else(|| keys(&self.prof()["folders"]).iter().position(|k| k == f).unwrap_or(0))
     }
+    /// Impossible achievements are left out of every number, unless the settings ask for true completion.
+    fn counted(&self, a: &Value) -> bool { !(tags::has(a, "impossible") && self.opt("impossible")) }
     fn count(&self, ids: &[String]) -> (usize, usize) {
         ids.iter().fold((0, 0), |(d, t), i| {
             let done = &self.prof()["games"][i.as_str()]["done"];
-            let a = self.d["games"][i.as_str()]["achievements"].as_array();
-            (d + a.map_or(0, |a| a.iter().filter(|x| done.get(s(&x["id"])).is_some()).count()), t + a.map_or(0, |a| a.len()))
+            let a: Vec<_> = self.d["games"][i.as_str()]["achievements"].as_array().into_iter().flatten().filter(|a| self.counted(a)).collect();
+            (d + a.iter().filter(|x| done.get(s(&x["id"])).is_some()).count(), t + a.len())
         })
     }
     fn add(&mut self, id: String, name: String, new: Vec<Value>) {
@@ -161,6 +170,10 @@ impl App {
         if all.is_empty() { all = old.clone(); }
         for a in old {
             let aid = s(&a["id"]);
+            // tags were put by hand, so a fresh list does not know them
+            if let Some(n) = all.iter_mut().find(|n| s(&n["id"]) == aid || s(&n["name"]) == s(&a["name"])) {
+                if n["tags"].is_null() && !a["tags"].is_null() { n["tags"] = a["tags"].clone(); }
+            }
             if all.iter().any(|n| s(&n["id"]) == aid) { continue; }
             let same = all.iter().find(|n| s(&n["name"]) == s(&a["name"])).map(|n| s(&n["id"]));
             match same {
@@ -177,6 +190,7 @@ impl App {
         let g = &mut self.prof_mut()["games"];
         if g.get(&id).is_none() { g[&id] = json!({"done": {}}); }
         self.save();
+        self.welcome(&id);
     }
     fn start_download(&mut self, games: Vec<(String, String)>, ctx: egui::Context) {
         self.status = format!("Downloading {} game(s)...", games.len());
@@ -233,7 +247,7 @@ impl App {
         let hot = theme::glide(ui.ctx(), id.with("hot"), r.hovered() || r.has_focus());
         let on = theme::glide(ui.ctx(), id.with("on"), open);
         let look = look::look();
-        let round = if matches!(look.key, "glass" | "chrome") { theme::corner(ui).min(8.0) } else { 0.0 };
+        let round = if matches!(look.key, "glass" | "chrome" | "kosmos") { theme::corner(ui).min(8.0) } else { 0.0 };
         ui.painter().rect_filled(rect, round, theme::mix(theme::mix(look.row[0], look.row[1], hot), look.row[2], on));
         // the game being played shimmers; a closed franchise does it for the game it hides
         if let Some(playing) = self.grinding().filter(|g| ids.contains(g) && self.opt("shine") && ui.is_rect_visible(rect)) {
@@ -495,17 +509,23 @@ impl App {
         look::backdrop(ctx);
         look::leave_room(ctx);
         let lines = look::look().flat;
+
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            if self.confirm.take().is_some() {} else if self.secret.open.take().is_some() {} else if self.pile.take().is_some() {} else if self.link.close() {} else if self.profiles_open { self.profiles_open = false; } else if self.settings_open { self.settings_open = false; } else if self.stats { self.stats = false; } else if self.being { self.being = false; } else if self.importing { self.importing = false; } else if self.adding { self.adding = false; } else if self.editing.take().is_none() && self.game.take().is_none() { self.folder = None; }
+            if self.confirm.take().is_some() {} else if self.secret.open.take().is_some() {} else if self.card.take().is_some() {} else if self.pile.take().is_some() {} else if self.link.close() {} else if self.profiles_open { self.profiles_open = false; } else if self.settings_open { self.settings_open = false; } else if self.stats { self.stats = false; } else if self.being { self.being = false; } else if self.importing { self.importing = false; } else if self.adding { self.adding = false; } else if self.editing.take().is_none() && self.game.take().is_none() { self.folder = None; }
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::N)) { self.adding = true; }
-        egui::TopBottomPanel::bottom("status").show_separator_line(lines).show(ctx, |ui| ui.horizontal(|ui| {
-            look::status_bar(ui);
-            ui.label(&self.status);
-            if let Some((name, part)) = &self.loading {
-                theme::loading(ui, name, *part);
-            }
-        }));
+        let status = egui::TopBottomPanel::bottom("status").show_separator_line(lines);
+        if self.address_shown() {
+            status.exact_height(42.0).show(ctx, |ui| { look::status_bar(ui); self.address_bar(ui); });
+        } else {
+            status.show(ctx, |ui| ui.horizontal(|ui| {
+                look::status_bar(ui);
+                ui.label(&self.status);
+                if let Some((name, part)) = &self.loading {
+                    theme::loading(ui, name, *part);
+                }
+            }));
+        }
         let width = self.d["settings"]["side_width"].as_f64().unwrap_or(280.0) as f32;
         let side = egui::SidePanel::left("library").show_separator_line(lines).resizable(true).default_width(width).width_range(200.0..=700.0)
             .show(ctx, |ui| {
@@ -551,6 +571,8 @@ impl App {
         self.pile_window(ctx);
         self.secret_window(ctx);
         self.confirm_window(ctx);
+        self.card_window(ctx);
+
         theme::raise_windows(ctx);
         look::finish(ctx);
         look::rim(ctx);

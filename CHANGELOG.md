@@ -2,6 +2,24 @@
 
 Fixes raise the last number (1.0.1), new features the middle one (1.1.0), and changes that break things the first one (2.0.0).
 
+## 1.3.0 - 2026-12-29
+
+### Added
+- The Windows XP theme can show an address bar at the bottom: tick "Address bar" in Settings.
+- There is something new to find.
+- Completion cards: when a game reaches 100%, you get a picture in the colours of your theme, to save or to paste in Discord. **More → Completion card...** opens it again.
+- Tags for achievements: missable, online and impossible, with the "⋯" button. Impossible ones are greyed out and don't count towards the total. For true completion, turn off "Leave out impossible achievements" in Settings.
+- JSON files can hold tags, both imported and exported.
+
+### Changed
+- Rarity is shown as a category instead of a percentage: Common, Uncommon, Rare, Epic, Legendary or Mythic. JSON files accept both.
+- The 10 rarest achievements on the Stats page are now a showcase of your favorites. Click the heart of an unlocked achievement to add it.
+- The search inside a game also looks at descriptions and tags.
+- SECRET has a cover of its own, and its achievements have matching icons.
+
+### Fixed
+- The More menu of a game no longer stays open after choosing something in it.
+
 ## 1.2.1 - 2026-12-28
 
 ### Fixed

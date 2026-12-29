@@ -67,9 +67,11 @@ So I built allDone: a place where my progress is mine to keep, and isn't rewritt
 
 ### 🎮 Game page
 
-- Tick achievements as you earn them, filter by locked or unlocked, and search the list.
+- Tick achievements as you earn them, filter by locked or unlocked, and search names, descriptions and tags.
+- Tag an achievement as **missable**, **online** or **impossible** with the **⋯** button. Impossible ones are greyed out and don't count towards the total.
+- Get a **completion card** when a game reaches 100%: a picture in the colours of your theme, to save or to paste in Discord. Open it again with **More → Completion card...**.
 - Sort the list by name or by rarity. Your choice is remembered.
-- See how rare each achievement is, when the source says so.
+- See how rare each achievement is, when the source says so: **Common**, **Uncommon**, **Rare**, **Epic**, **Legendary** or **Mythic**.
 - Write **notes** and add **counters** for collectibles, such as 30 / 500 orbs.
 - Look for an interactive map on MapGenie or an achievement guide in one click. Games without Steam achievements get a web search.
 - Share the list with **More → Export as JSON...**. Icons are included, your progress is not.
@@ -84,7 +86,7 @@ Pin the game you are taking to 100% and open the app straight on it. It shimmers
 
 - Overall completion, finished games, and achievements unlocked and left to go. Click a number to see what is behind it.
 - Achievements unlocked per month, over the last 12 months or any year.
-- Your **10 rarest achievements**.
+- A **showcase** of your favorite achievements: click the heart of an unlocked one to add it.
 - The games closest to 100%, and the progress of each franchise.
 
 ### ⚙️ Settings
@@ -93,7 +95,9 @@ Choose a **theme**: Brutalist, Windows XP or Glass. Each one has its own text fo
 
 <img src="docs/images/themes.gif" alt="Switching between the Brutalist, Windows XP and Glass themes" width="100%">
 
-Switch the glow, shine and colour effects on completed games, rarity percentages, the moving Stats banner and the transitions on or off.
+Switch the glow, shine and colour effects on completed games, completion cards, rarity, the moving Stats banner and the transitions on or off.
+
+Going for true completion? Turn off **Leave out impossible achievements** and they count again.
 
 ## 📥 Importing achievements
 
@@ -108,10 +112,21 @@ Use **+ Add games** for a new game, or **More → Import achievements...** on a 
 
 - Importing into a game never removes your ticks. Achievements with the same name are not duplicated.
 - Something wrong with an import? **More → Delete imported...** removes it all and leaves Steam's own achievements alone.
-- **More → Find rarity** looks up percentages for games you imported earlier.
+- **More → Find rarity** looks up the rarity for games you imported earlier.
 - Some Xbox lists are incomplete, usually missing DLC. The app tells you when that happens.
-- TrueTrophies percentages look higher than Steam's, because its members finish more of their games.
+- Achievements look less rare on TrueTrophies than on Steam, because its members finish more of their games.
 - TrueAchievements and XboxAchievements links usually don't work, because these sites block apps.
+
+### Rarity
+
+| Category | Unlocked by |
+|---|---|
+| Common | 50% of players or more |
+| Uncommon | 25% to 50% |
+| Rare | 10% to 25% |
+| Epic | 5% to 10% |
+| Legendary | 1% to 5% |
+| Mythic | Less than 1% |
 
 ### Your own JSON file
 
@@ -121,15 +136,16 @@ Choose it in the **Other** tab, or drop it on the window. Only the name is requi
 {
   "name": "My Game",
   "achievements": [
-    { "name": "First Steps", "description": "Finish the tutorial", "icon": "icons/first.png", "rarity": 92.4 },
+    { "name": "First Steps", "description": "Finish the tutorial", "icon": "icons/first.png", "rarity": "common", "tags": ["missable"] },
     "Just a name works too"
   ]
 }
 ```
 
 - **icon**: a web link, or a file next to the JSON.
-- **rarity**: the percentage of players who have the achievement, from 0 to 100. `4.5` and `"4.5%"` both work.
-- To change rarities later, edit the file and import it again: its rarities replace the ones in the game, and your ticks stay.
+- **rarity**: a category, such as `"epic"`, or the percentage of players who have the achievement. `4.5` and `"4.5%"` both work.
+- **tags**: any of `missable`, `online` and `impossible`.
+- To change rarities or tags later, edit the file and import it again: they replace the ones in the game, and your ticks stay.
 - Achievements without a rarity get Steam's when the same game is there.
 
 ## ⚡ Shortcuts
@@ -143,10 +159,11 @@ Choose it in the **Other** tab, or drop it on the window. Only the name is requi
 ## 🔒 Your data
 
 Everything is saved on your PC, in `%APPDATA%\TheOdisee`. There is no account, and allDone never reads or changes your Steam, Xbox or PlayStation progress. It only goes online to find games and download their lists, covers and icons.
+
 ## 🧭 Roadmap
 
-- [x] Import games from Xbox and PlayStation.
-- [ ] Import games without Steam achievements and automatically get their achievements from Xbox or PlayStation.
+- [ ] An allDone database, with every game that has achievements, on all platforms.
+- [ ] A way to find people for co-op and multiplayer achievements.
 
 ## 💬 Community
 

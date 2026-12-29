@@ -77,7 +77,7 @@ pub fn negative(px: [u8; 3], place: f32) -> Color32 {
 }
 /// Pixel glow: three rings of squares, with a bright run travelling around them.
 pub fn glow(p: &egui::Painter, r: Rect, t: f32) {
-    if !look::look().flat && !pixel::on() { return look::halo(p, r, t); }
+    if !look::look().flat && !pixel::on() && !vapor::on() { return look::halo(p, r, t); }
     let size = 5.0;
     let pulse = 0.65 + 0.35 * (t * 2.2).sin();
     let mut m = Mesh::default();
@@ -283,6 +283,7 @@ impl App {
             let g = &mut self.prof_mut()["games"];
             if g.get(&id).is_none() { g[&id] = json!({"done": {}}); }
             self.save();
+            self.welcome(&id);
         } else {
             self.imported(id.clone(), name, all, vec![]);
         }

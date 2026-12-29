@@ -17,8 +17,8 @@ fn inside(shape: &[(f32, f32)], x: f32, y: f32) -> bool {
     odd
 }
 /// The box has the colour of "Done" in the title, the tick the colour behind it.
-fn colours(l: &Look) -> [Color32; 2] {
-    [l.bar_accent, match l.key { "xp" => Color32::from_rgb(3, 83, 219), "glass" => Color32::from_rgb(38, 38, 46), _ => l.bg }]
+pub fn colours(l: &Look) -> [Color32; 2] {
+    [l.bar_accent, match l.key { "xp" => Color32::from_rgb(3, 83, 219), "glass" => Color32::from_rgb(38, 38, 46), "vapor" => Color32::from_rgb(74, 22, 120), _ => l.bg }]
 }
 /// Drawn at the exact size wanted, so it stays sharp on the taskbar.
 fn png(l: &Look, size: u32) -> Option<Vec<u8>> {
