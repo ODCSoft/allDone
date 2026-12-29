@@ -33,24 +33,24 @@ So I built allDone: a place where my progress is mine to keep, and isn't rewritt
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/images/library.gif" alt="Opening a game, ticking achievements and filtering the list" width="100%">
+<img src="docs/images/library.gif" alt="Ticking an achievement, adding it to the favorites, tagging another as missable, then finishing Celeste and getting its completion card" width="100%">
 <h3>🏆 Achievement tracking</h3>
 <p>Your own record, separate from any store or launcher. You decide what is unlocked, and nothing syncs over it.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/import.gif" alt="Searching for Portal 2 in the Xbox tab and adding it with its achievements" width="100%">
+<img src="docs/images/import.gif" alt="Searching for Portal 2 in the Xbox tab and adding it with its achievements and their rarity" width="100%">
 <h3>📥 Achievement import</h3>
 <p>From Steam, Xbox, PlayStation or your own list, with titles, descriptions and icons. Handy for Steam games that don't have achievements.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/images/profiles.gif" alt="Switching between two profiles" width="100%">
+<img src="docs/images/profiles.gif" alt="Switching between two profiles, each with its own games and theme" width="100%">
 <h3>👤 Profiles</h3>
 <p>Each profile keeps its own games, progress, notes, franchises and theme.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/interface.gif" alt="Opening a franchise, the Stats page and the settings" width="100%">
+<img src="docs/images/interface.gif" alt="Opening a franchise, then the Stats page with its monthly chart and showcase, then the settings" width="100%">
 <h3>🪟 Borderless interface</h3>
 <p>A native Rust app with its own typeface, smooth transitions and three themes. This is the square, brutalist one.</p>
 </td>
